@@ -8,6 +8,7 @@ import {renderLanding} from './landing.js';
 import {pasteText} from './teams.js';
 import {isFresh} from './replay.js';
 import {studyInAddress, startOfStudy, openSharedStudy, renderChapterBar, keptChapter} from './chapters.js';
+import {exitPuzzle} from './puzzles.js';
 
 export const SAMPLE = 'oumonotype-82345404';
 
@@ -15,6 +16,7 @@ export const SAMPLE = 'oumonotype-82345404';
 // The address says what to show: the landing page, ?r=<replay id, or the key of a saved study of a pasted log>, or
 // #s=<a shared study>; ?c=<id>&r=<key>: that replay as a chapter of a study of several (chapters.js), #c=<a shared one>.
 export async function route() {
+  exitPuzzle();
   let key = new URLSearchParams(location.search).get('r');
   const shared = location.hash.startsWith('#s='), sharedChapters = location.hash.startsWith('#c='), inStudy = studyInAddress();
   showPage(key || shared || sharedChapters || inStudy ? 'viewer' : 'landing');
@@ -59,7 +61,7 @@ async function openKey(key) {
 // replayId: it is replay.pokemonshowdown.com/<replayId> (share links use it); study: open this study of it;
 // key: keep it under this key (not the replay's own); shared: it came from someone's link.
 // known: both teams in full (a new battle started here).
-export async function loadText(text, {shown = false, replayId = null, study = null, key = null, shared = false, known = null} = {}) {
+export async function loadText(text, {shown = false, replayId = null, study = null, key = null, shared = false, known = null, ephemeral = false, hideFoeSets = false, puzzleSide = null, startTurn = null} = {}) {
   const t = String(text || '').trim();
   let exported = null;
   if (t.startsWith('{')) { try { const j = JSON.parse(t); if (j && j.rbv && j.log) exported = j; } catch {} }
@@ -67,12 +69,14 @@ export async function loadText(text, {shown = false, replayId = null, study = nu
 
   S.rep = rep;
   S.replayId = replayId;
+  S.ephemeral = !!ephemeral;
   S.key = key || replayKey(rep);
   S.lines.clear(); S.replayPos.clear(); S.realDice.clear();
   S.stats = await fetchStats(rep.formatid);
   S.cbEnd = E.clientAt(rep, rep.lastTurn + 1);
-  S.base = E.revealedTeams(rep).map(team => team.map(k => E.suggestSet(k, S.stats, rep.gen)));
-  const raw = study || exported?.study || loadSaved(S.key);
+  const foeSide = hideFoeSets && (puzzleSide === 0 || puzzleSide === 1) ? 1 - puzzleSide : -1;
+  S.base = E.revealedTeams(rep).map((team, si) => team.map(k => E.suggestSet(k, si === foeSide ? null : S.stats, rep.gen)));
+  const raw = study || exported?.study || (ephemeral ? null : loadSaved(S.key));
   // a new battle's teams are known in full: given now, or kept in its study since
   const full = known || (isFresh(rep) && raw?.sets);
   if (full) S.base = S.base.map((side, si) => side.map(b => {
@@ -91,8 +95,8 @@ export async function loadText(text, {shown = false, replayId = null, study = nu
   clearPicks(); S.err = '';
   if (!shown) S.psMode = '';   // rebuild the viewer for this replay
   S.cur = '';
-  // (a new battle without team preview starts at its first turn)
-  go(full && rep.lastTurn >= 1 ? 'r1' : 'r0');
+  // (a new battle without team preview starts at its first turn; a puzzle starts at its puzzleTurn)
+  go(Number.isInteger(startTurn) ? 'r' + startTurn : full && rep.lastTurn >= 1 ? 'r1' : 'r0');
 }
 
 // A new battle between two teams (pasted, or PokéPaste links): the simulator starts it, and it opens like a replay.

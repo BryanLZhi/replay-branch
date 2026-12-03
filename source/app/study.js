@@ -14,6 +14,7 @@ export const replayTurn = id => +id.slice(1);
 export function newStudy() { return {rbv: 1, sets: null, nodes: {}, kids: {}, notes: {}, seq: 0}; }
 // (a failed save says so, under the viewer, until one works)
 export function save() {
+  if (S.ephemeral) return;
   const ok = store('rbv:' + S.key, JSON.stringify(S.study));
   const warning = document.getElementById('saveErr');
   if (warning) warning.hidden = ok;

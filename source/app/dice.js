@@ -7,6 +7,7 @@ import {S, E, $id, esc, hash} from './state.js';
 import {kids, addNode, deleteNode, compute, forget, save, pathTo, startOf, newSeed, isReplayPos, replayTurn} from './study.js';
 import {renderPanels, go} from './navigation.js';
 import {barTurn} from './picker.js';
+import {puzzleGuard} from './puzzles.js';
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const REAL_SEED = [5, 6, 7, 8];
@@ -62,6 +63,7 @@ function setUpcoming(forced) {
 
 export function renderDice(pos) {
   const el = $id('diceSec');
+  if (puzzleGuard().lockDice) { el.hidden = true; el.textContent = ''; return; }
   const next = upcomingDice(pos);
   el.hidden = next ? !next.rolls.length : pos.kind !== 'line' || !!S.study.nodes[S.cur].edit;   // (an edit has no dice)
   if (el.hidden) { el.textContent = ''; return; }
@@ -205,8 +207,12 @@ function itemHTML({r, part}) {
   case 'roll':
     // (gens 1-2 multiply by 217-255 / 255, later gens take off 0-15%)
     return select(r, Array.from({length: r.hi - r.lo}, (_, k) => r.lo + k).map(v => [v, (r.lo ? (v / 2.55).toFixed(1) : 100 - v) + '% damage']));
-  case 'int':
-    return label(esc(r.label)) + (r.hi - r.lo <= 40 ? select(r, Array.from({length: r.hi - r.lo}, (_, k) => [r.lo + k, String(r.lo + k)])) : `<span>${r.value}</span>`);
+  case 'int': {
+    const isSleep = typeof r.key === 'string' && r.key.startsWith('int:slp:');
+    const gen = S.rep?.gen ?? 9;
+    const fmt = v => isSleep ? E.formatSleepRollOption(v, gen) : String(v);
+    return label(esc(r.label)) + (r.hi - r.lo <= 40 ? select(r, Array.from({length: r.hi - r.lo}, (_, k) => [r.lo + k, fmt(r.lo + k)])) : `<span>${esc(fmt(r.value))}</span>`);
+  }
   case 'pick':
     return label(esc(r.label)) + select(r, r.options.map((o, k) => [k, o]));
   case 'order': {

@@ -6,6 +6,7 @@ import {save} from './study.js';
 import {playerName} from './replay.js';
 import {position} from './navigation.js';
 import {renderPicker} from './picker.js';
+import {puzzleGuard} from './puzzles.js';
 
 const STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
 const STAT_NAMES = {hp: 'HP', atk: 'Atk', def: 'Def', spa: 'SpA', spd: 'SpD', spe: 'Spe'};
@@ -34,14 +35,23 @@ export function movesDatalist(species) {
 
 export function renderTeams(body) {
   ensureStaticLists();
+  const guard = puzzleGuard();
   const types = E.Dex.types.all().map(t => t.name).filter(t => t !== '???' && (S.rep.gen >= 9 || t !== 'Stellar'));
-  const side = si => `<div class="rb-teamhead"><b>${esc(playerName(si))}</b><span>` +
-    `<button class="button" data-import="${si}">Import</button> <button class="button" data-reset-side="${si}">Reset to suggestions</button></span></div>
-    <div class="rb-mons">${S.study.sets[si].map((set, k) => monCard(si, k, set, types)).join('')}</div>`;
-  body.innerHTML = (S.stats ? '' : `<p class="rb-err">No usage stats for ${esc(S.rep.formatid)}.</p>`) +
+  const side = si => {
+    if (guard.lockFoeTeams && si === S.puzzle.foeSide) {
+      return `<div class="rb-teamhead"><b>${esc(playerName(si))}</b><span class="rb-note">Hidden until solved (CTS)</span></div>` +
+        `<p class="rb-dim rb-pz-locked">Opponent sets are hidden in Cover All Sets mode until you solve or reveal this puzzle.</p>`;
+    }
+    const btns = guard.active ? `<span class="rb-note">Locked until solved</span>`
+      : `<span><button class="button" data-import="${si}">Import</button> <button class="button" data-reset-side="${si}">Reset to suggestions</button></span>`;
+    return `<div class="rb-teamhead"><b>${esc(playerName(si))}</b>${btns}</div>` +
+      `<div class="rb-mons">${S.study.sets[si].map((set, k) => monCard(si, k, set, types, guard.active)).join('')}</div>`;
+  };
+  body.innerHTML = (S.stats || guard.lockFoeTeams ? '' : `<p class="rb-err">No usage stats for ${esc(S.rep.formatid)}.</p>`) +
     `<ul id="teamCheck" class="rb-problems" hidden></ul>` + side(0) + side(1);
   const rerender = () => renderTeams(body);
   showMismatches();
+  if (guard.active) return;
 
   for (const input of body.querySelectorAll('[data-field]')) input.onchange = () => {
     const set = S.study.sets[input.dataset.side][input.dataset.k]; const f = input.dataset.field; const v = input.value.trim();
@@ -65,6 +75,7 @@ export function renderTeams(body) {
 // The imported sets against the replay (after the tab has drawn: the check walks the whole battle).
 let pending = 0;
 function showMismatches() {
+  if (puzzleGuard().lockFoeTeams) return;
   const ticket = ++pending;
   setTimeout(() => {
     const list = $id('teamCheck');
@@ -92,14 +103,15 @@ function setEv(set, stat, text) {
   return true;
 }
 
-function monCard(si, k, set, types) {
+function monCard(si, k, set, types, locked = false) {
   const base = S.base[si][k], seen = base.fixed;
   const sp = E.Dex.species.get(set.species);
   const usage = E.setOptions(set.species, S.stats, S.rep.gen);
   const pct = (list, v) => { const e = list.find(([n]) => E.toID(n) === E.toID(v)); return e ? ` (${Math.round(e[1] * 100)}% usage)` : ''; };
   // dashed: still the usage-stat guess (not seen in the replay, not imported, not edited)
   const guess = (known, value, suggested) => !set.pasted && !known && value === suggested ? 'guess' : '';
-  const attrs = field => `data-side="${si}" data-k="${k}" data-field="${field}"`;
+  const dis = locked ? ' disabled' : '';
+  const attrs = field => `data-side="${si}" data-k="${k}" data-field="${field}"${dis}`;
   const moves = [0, 1, 2, 3].map(i => {
     const v = set.moves[i] || ''; const known = seen.moves.some(m => E.toID(m) === E.toID(v));
     return `<input class="textbox ${known ? '' : guess(false, v, base.moves[i])}" ${attrs('move' + i)} list="${movesDatalist(set.species)}" value="${esc(v)}" title="${known ? 'Seen in the replay' : 'Guess' + pct(usage.moves, v)}" aria-label="Move ${i + 1}">`;
@@ -118,7 +130,7 @@ function monCard(si, k, set, types) {
     ${S.rep.gen >= 3 ? `<label>Nature<input class="textbox" ${attrs('nature')} list="dl-natures" value="${esc(set.nature)}"></label>
     <div class="rb-evs">${evs}</div>` : ''}
     <label>Level<input class="textbox" ${attrs('level')} type="number" min="1" max="100" value="${Number(set.level) || 100}"></label>
-    <p style="margin:0;text-align:right"><button class="button" data-reset-mon="${si},${k}">Reset</button></p>
+    ${locked ? '' : `<p style="margin:0;text-align:right"><button class="button" data-reset-mon="${si},${k}">Reset</button></p>`}
   </div>`;
 }
 

@@ -2,8 +2,10 @@
 import {S, E, $id, esc, stored, store, unstore} from './state.js';
 import {replayIdFrom, visit, SAMPLE, startFresh, showPage} from './load.js';
 import {renderStudies} from './chapters.js';
+import {renderLandingPuzzles} from './puzzles.js';
 
 export function renderLanding() {
+  renderLandingPuzzles();
   renderStudies();
   renderRecent();
   $id('openUrl').focus();

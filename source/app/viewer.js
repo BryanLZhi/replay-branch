@@ -13,6 +13,11 @@ const DELAY = {hyperfast: 1, fast: 1, normal: 1, slow: 1000, reallyslow: 3000};
 
 export const isPlaying = () => !!(S.psb && !S.psb.paused && !S.psb.atQueueEnd);
 
+// Ensure the viewer's perspective matches wantSwitched (true = p2 at bottom, false = p1 at bottom).
+export function setViewpoint(wantSwitched) {
+  if (S.psb && !!S.psb.viewpointSwitched !== !!wantSwitched) S.psb.switchViewpoint();
+}
+
 // Called once the embed has built its viewer.
 export function attachToEmbed() {
   fixEffectUrls();

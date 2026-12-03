@@ -46,6 +46,7 @@ export function cleanEdit(e) {
     const c = {s: m.s, k: m.k};
     if (Number.isInteger(m.hp) && m.hp >= 0 && m.hp <= 100) c.hp = m.hp;
     if (m.status === '' || E.EDIT_STATUSES.includes(m.status)) c.status = m.status;
+    if (Number.isInteger(m.sleepTurns) && m.sleepTurns >= 0 && m.sleepTurns <= 7) c.sleepTurns = m.sleepTurns;
     if (m.boosts && typeof m.boosts === 'object') {
       const b = {};
       for (const stat of E.EDIT_BOOSTS) if (Number.isInteger(m.boosts[stat]) && m.boosts[stat] >= -6 && m.boosts[stat] <= 6) b[stat] = m.boosts[stat];

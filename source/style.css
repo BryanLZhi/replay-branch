@@ -225,6 +225,8 @@ body.dark .rb-hpbar { background: #1c1f23; }
 .rb-edboosts option { color: var(--rb-fg); font-weight: normal; }
 .rb-editem { display: flex; align-items: center; gap: 6px; font-size: 8pt; color: var(--rb-muted); margin: 2px 0 3px; }
 .rb-editem input { flex: 1; min-width: 0; }
+.rb-edslp { display: flex; align-items: center; gap: 6px; font-size: 8pt; color: var(--rb-muted); margin: 2px 0 3px; }
+.rb-edslp select { flex: 1; min-width: 0; font-size: 8.5pt; padding: 1px 3px; }
 .rb-edconds { display: flex; flex-wrap: wrap; gap: 3px 12px; margin-top: 6px; font-size: 8.5pt; }
 .rb-edcond { white-space: nowrap; }
 .rb-edcond select { padding: 1px 2px; }
@@ -410,3 +412,45 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 }
 /* a narrow phone: the editor's HP bars give their room to the names (the HP box says it) */
 @media (max-width: 420px) { .rb-edhd .rb-hpbar { display: none; } }
+
+/* endgame puzzle mode (flat Showdown-native panels, tables and compact inline tags) */
+.rb-headacts { display: flex; align-items: center; gap: 6px; }
+#puzzlesSec.rb-pz-drop { outline: 2px dashed var(--rb-curline); }
+.rb-pz-toolbar { margin-top: 0; margin-bottom: 8px; }
+.rb-pz-upload { display: inline-block; cursor: pointer; }
+.rb-pz-tabs { flex-wrap: wrap; margin-bottom: 4px; }
+.rb-pz-desc { margin: 0 0 6px; }
+.rb-pz-list { max-height: 280px; overflow-y: auto; }
+.rb-pz-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+.rb-pz-diff, .rb-pz-st, .rb-pz-tag { display: inline-block; font-size: 7.5pt; line-height: 15px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--rb-line); background: var(--rb-panel2); color: var(--rb-fg); white-space: nowrap; }
+.rb-pz-diff.d-easy, .rb-pz-st.ok, .rb-pz-tag.best { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); }
+.rb-pz-diff.d-medium { border-color: var(--rb-curline); background: var(--rb-cur); color: var(--rb-fg); }
+.rb-pz-diff.d-hard, .rb-pz-st.rev { border-color: var(--rb-selline); background: var(--rb-sel); color: var(--rb-fg); }
+.rb-pz-diff.d-master, .rb-pz-tag.trap { border-color: var(--rb-bad); color: var(--rb-bad); background: var(--rb-panel); }
+.rb-pz-tag.mine { border-color: var(--rb-curline); background: var(--rb-cur); }
+.rb-pzbar { flex-wrap: wrap; }
+.rb-pzbar .rb-pz-pos { font-size: 9pt; white-space: nowrap; }
+.rb-pzbar .rb-pz-bartabs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.rb-pzbar .button.cur { font-weight: bold; background: var(--rb-cur); }
+.rb-pz-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
+.rb-pz-head h2 { margin: 0; font-size: 10pt; }
+.rb-pz-title.best { color: var(--rb-branch); font-weight: bold; }
+.rb-pz-title.rev { color: var(--rb-muted); font-weight: bold; }
+.rb-pz-btns { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.rb-pz-fb { margin-top: 6px; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--rb-line); background: var(--rb-panel2); font-size: 9pt; }
+.rb-pz-fb.best { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); }
+.rb-pz-fb.good { border-color: var(--rb-selline); background: var(--rb-sel); }
+.rb-pz-fb.bad { border-color: var(--rb-bad); color: var(--rb-bad); }
+.rb-pz-exp { margin: 6px 0 0; font-size: 9pt; }
+.rb-pz-tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 8.5pt; }
+.rb-pz-tbl th, .rb-pz-tbl td { border-bottom: 1px solid var(--rb-line); padding: 3px 6px; text-align: left; }
+.rb-pz-tbl th { background: var(--rb-panel2); color: var(--rb-muted); font-weight: normal; }
+.rb-pz-tbl th.num, .rb-pz-tbl td.num { text-align: right; white-space: nowrap; }
+.rb-pz-tbl tr.best td { background: var(--rb-branchbg); }
+.rb-pz-sub { margin-top: 8px; }
+.rb-pz-sub h3 { margin: 0 0 4px; font-size: 9pt; color: var(--rb-muted); font-weight: bold; }
+.rb-pz-mc { margin: 0; font-size: 9pt; }
+.rb-pz-sets { margin: 4px 0 0; padding-left: 16px; font-size: 8.5pt; }
+.rb-pz-sets li { margin: 2px 0; }
+.rb-pz-unlock { margin: 8px 0 0; }
+.rb-pz-locked { margin: 0 0 12px; padding: 6px 8px; border: 1px dashed var(--rb-line); border-radius: 4px; background: var(--rb-panel2); font-size: 8.5pt; }

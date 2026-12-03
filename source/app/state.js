@@ -26,6 +26,8 @@ export const S = {
   lines: new Map(),   // computed line positions by node id
   replayPos: new Map(), // simulator positions on the replay (team preview, start of a turn) by turn + sets
   realDice: new Map(),  // the dice each replay turn rolled, as found from its log, by turn + sets
+  ephemeral: false,     // when true, never writes to localStorage (used by Puzzle Mode)
+  puzzle: null,         // active puzzle session state, or null when studying normal replays
 };
 
 // The engine module (engine.js); set once at start-up.

@@ -3,6 +3,7 @@ import {Battle as SimBattle, Dex, PRNG, toID} from '@pkmn/sim';
 import {Battle as ClientBattle} from '@pkmn/client';
 import {Generations} from '@pkmn/data';
 import {Protocol} from '@pkmn/protocol';
+import {sleepTurnRange, sleepTurnsToTime} from './sleep.mjs';
 
 export {Dex, toID};
 export const gens = new Generations(Dex);
@@ -1727,7 +1728,12 @@ export function takeover(rep, t, sets, seed) {
           const hazed = battle.gen === 1 && cp.status === 'tox' && gen1ToxicCounter(rep, t, si, cp.name) === null;
           const status = (battle.gen <= 2 && cp.status === 'tox' && !cs.active.includes(cp)) || hazed ? 'psn' : cp.status;
           sp.status = status; const st = effState(battle, {id: status, target: sp});
-          if (cp.status === 'slp') { st.startTime = 3; st.time = Math.max(1, 3 - (cp.statusState?.sleepTurns || 0)); }
+          if (cp.status === 'slp') {
+            const slept = cp.statusState?.sleepTurns || 0;
+            const defTime = sleepTurnsToTime(sleepTurnRange(battle.gen).defaultTurns, battle.gen);
+            st.startTime = Math.max(defTime, slept + 1);
+            st.time = Math.max(1, st.startTime - slept);
+          }
           if (cp.status === 'slp' && battle.gen === 1) gen1Sleep(rep, t, si, cp, st);
           if (cp.status === 'tox' && battle.gen !== 1) st.stage = cp.statusState?.toxicTurns || 0;   // (gen 1 counts it in residualdmg)
           sp.statusState = st;

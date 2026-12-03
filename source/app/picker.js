@@ -11,6 +11,7 @@ import {movesDatalist} from './teams.js';
 import {setTooltipRequest} from './tooltips.js';
 import {upcomingDice, sameStep, renderDice} from './dice.js';
 import {canEdit, openEditor} from './editor.js';
+import {puzzleGuard, submitPuzzleMove} from './puzzles.js';
 
 export const pickerOn = () => stored('rb-picker', 'on') !== 'off';
 export function setPicker(on) { store('rb-picker', on ? 'on' : 'off'); clearPicks(); renderPanels(); }
@@ -39,7 +40,7 @@ const switchedIn = pick => pick && /^switch \d+$/.test(pick) ? +pick.split(' ')[
 // What the replay's Pokemon did here, as a pick ('move 2', 'move 2 1' with a target in doubles, 'switch 4', 'team 1') and
 // its gimmick (null in a line).
 function playedPick(pos, si, place, req) {
-  if (pos.kind === 'line' || isFresh()) return null;
+  if (pos.kind === 'line' || isFresh() || S.puzzle) return null;
   const played = playedChoice(pos.t, si, place);
   if (!played) return null;
   const nth = name => req.side.pokemon.findIndex(p => nameOf(p.ident) === name) + 1;
@@ -111,6 +112,7 @@ export function renderPicker(pos) {
   el.hidden = !pickerOn();
   if (el.hidden) { setTooltipRequest(null); return; }
   const battle = pos.battle;
+  const guard = puzzleGuard();
   const turnLabel = turnLabelOf(pos);
   const doubles = doublesBattle(pos) || (!battle && S.rep.lines.includes('|gametype|doubles'));
   let groups, playable = false;
@@ -118,13 +120,15 @@ export function renderPicker(pos) {
     // playing, at the end, or nothing to choose here: the same bar, quiet
     const why = battle?.ended ? 'The battle is over' : watchOnly() ? 'This format can only be watched' : pos.t > S.rep.lastTurn ? 'End of the replay' : '';
     const playing = isPlaying();
-    groups = why ? [`<span class="rb-dim">${why}</span>`] : [0, 1].map(si => `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>` +
+    const sides = guard.hideOppPicker ? [S.puzzle.mySide] : [0, 1];
+    groups = why ? [`<span class="rb-dim">${why}</span>`] : sides.map(si => `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>` +
       (doubles ? [0, 1] : [0]).map(place => `<button type="button" class="rb-slot quiet" ${playing ? `data-slot="${si}" data-place="${place}"` : 'disabled'}>&hellip;</button>`).join('') + `</div>`);
   } else {
     const need = [0, 1].map(si => requestOf(pos, si));
     const turn = barTurn(pos);
     playable = !!turn;
-    groups = [0, 1].map(si => {
+    const sides = guard.hideOppPicker ? [S.puzzle.mySide] : [0, 1];
+    groups = sides.map(si => {
       const req = need[si];
       const head = `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>`;
       if (!req) return head + `<button type="button" class="rb-slot quiet" disabled>waiting</button></div>`;
@@ -139,8 +143,8 @@ export function renderPicker(pos) {
   }
   const keep = focusKey(el);
   el.innerHTML = `<div class="rb-bar ${doubles ? 'doubles' : ''}"><span class="rb-turn">${turnLabel}</span><div class="rb-slots">${groups.join('')}</div>` +
-    `<button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) ? '' : 'disabled'}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>` +
-    `<button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? '' : 'disabled'}><i class="fa fa-play" aria-hidden="true"></i> Play turn</button></div>` +
+    `<button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) && !guard.lockEdit ? '' : 'disabled'}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>` +
+    `<button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? '' : 'disabled'}><i class="fa fa-play" aria-hidden="true"></i> ${guard.active ? 'Submit' : 'Play turn'}</button></div>` +
     (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : '') + menuHTML(pos);
   restoreFocus(el, keep);
 
@@ -190,6 +194,8 @@ const menuSlot = () => S.menu ? {si: +S.menu[1] - 1, place: 'abc'.indexOf(S.menu
 // ---------------------------------------------------------------- the move menu (Showdown's "What will X do?")
 function menuHTML(pos) {
   const at = menuSlot();
+  const guard = puzzleGuard();
+  if (at && guard.hideOppPicker && at.si !== S.puzzle.mySide) { setTooltipRequest(null); return ''; }
   const req = at && pos.battle && !pos.battle.ended ? requestOf(pos, at.si) : null;
   if (!req || !placesOf(pos, at.si, req).includes(at.place)) { setTooltipRequest(null); return ''; }
   const {si, place} = at;
@@ -275,9 +281,10 @@ function moveButtons(pos, si, place, req, active, s, taken) {
   const k = teamIndex(si, active);
   const known = k >= 0 ? S.base[si][k].fixed.moves.map(E.toID) : [];
   const pasted = k >= 0 && (pos.kind === 'line' ? lineSets(S.cur) : S.study.sets)[si][k].pasted;
-  // the calc numbers are for the regular moves; in doubles, against each foe
+  // the calc numbers are for the regular moves; in doubles, against each foe (suppressed in unsolved CTS puzzles)
+  const guard = puzzleGuard();
   const foes = pos.battle.sides[1 - si].active.map((p, f) => p && !p.fainted ? f : -1).filter(f => f >= 0);
-  const calcs = mode ? [] : doublesBattle(pos) ? foes.map(f => E.damageCalcs(pos.battle, si, place, f)) : [E.damageCalcs(pos.battle, si)];
+  const calcs = mode || guard.hideFoeCalcs ? [] : doublesBattle(pos) ? foes.map(f => E.damageCalcs(pos.battle, si, place, f)) : [E.damageCalcs(pos.battle, si)];
   const transformed = pos.battle.sides[si].active[place]?.transformed;
   const moves = act.moves.map((m, i) => {
     const pick = 'move ' + (i + 1);
@@ -287,7 +294,7 @@ function moveButtons(pos, si, place, req, active, s, taken) {
     const type = (shown?.exists ? shown : E.Dex.moves.get(m.id || m.move)).type || 'Normal';
     const was = playedHere(s, pick);
     // (a Pokemon that transformed has the other's moves: nothing about them is a guess)
-    const guessed = k >= 0 && !pasted && !transformed && !known.includes(E.toID(m.move)) && !['struggle', 'recharge'].includes(E.toID(m.move));
+    const guessed = !guard.active && k >= 0 && !pasted && !transformed && !known.includes(E.toID(m.move)) && !['struggle', 'recharge'].includes(E.toID(m.move));
     const note = guessed ? 'Guessed' : was ? 'Used in the replay' : '';
     const disabled = m.disabled || m.pp === 0 || (mode === 'zmove' && !as);
     // (in doubles each range is led by its foe's icon)
@@ -384,6 +391,18 @@ function sideChoice(pos, si, req, picks) {
 export function barTurn(pos) {
   const battle = pos.battle;
   if (!battle || battle.ended || watchOnly()) return null;
+  const guard = puzzleGuard();
+  if (guard.active) {
+    const si = S.puzzle.mySide, req = requestOf(pos, si);
+    if (!req) return null;
+    const places = placesOf(pos, si, req);
+    const picks = places.map(place => slot(pos, si, place, req));
+    if (!picks.length || picks.some(s => !s.pick)) return null;
+    const onReplay = pos.kind === 'turn' || pos.kind === 'preview';
+    return {puzzle: true, myPick: picks[0].pick, myGimmick: picks[0].gimmick,
+      choices: {[pid(si)]: sideChoice(pos, si, req, picks)}, replay: false,
+      parent: onReplay ? 'r' + pos.t : S.cur, sets: onReplay ? S.study.sets : undefined};
+  }
   const need = [0, 1].map(si => requestOf(pos, si));
   if (!need.some(Boolean)) return null;
   const choices = {}, onReplay = pos.kind === 'turn' || pos.kind === 'preview';
@@ -405,6 +424,7 @@ export function barTurn(pos) {
 export function playTurn(pos) {
   const turn = barTurn(pos);
   if (!turn) return;
+  if (turn.puzzle) { submitPuzzleMove(pos, turn.myPick, turn.myGimmick); return; }
   const reset = () => { clearPicks(); S.err = ''; };
   const dice = upcomingDice(pos);
   if (turn.replay && (!dice || JSON.stringify(dice.forced) === JSON.stringify(dice.real))) {

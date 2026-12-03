@@ -6,6 +6,7 @@ import {go} from './navigation.js';
 import {renderTeams} from './teams.js';
 import {turnLabelOf} from './picker.js';
 import {noteHTML, noteKeys} from './notefmt.js';
+import {puzzleGuard} from './puzzles.js';
 
 
 export function renderStudyPanel() {
@@ -28,7 +29,7 @@ export function renderStudyPanel() {
 // Not redrawn while its box is being typed in, so nothing a render does takes the text away mid-sentence.
 export function renderNote(pos) {
   const el = $id('noteSec');
-  el.hidden = !S.rep;
+  el.hidden = !S.rep || puzzleGuard().active;
   if (el.hidden) return;
   if (document.activeElement?.id === 'comment' && el.dataset.at === S.cur) return;
   el.dataset.at = S.cur;

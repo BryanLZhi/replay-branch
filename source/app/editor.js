@@ -55,10 +55,13 @@ function monHTML(si, m) {
     `<span class="rb-hpbar" aria-hidden="true"><span class="hp-${hpColor(m.hp)}" style="width:${m.hp}%"></span></span>` +
     `<label class="rb-edhp"><input class="textbox" type="number" min="0" max="100" step="1" inputmode="numeric" data-f="hp" value="${m.hp}" ${stuck ? 'disabled' : ''} aria-label="${esc(m.name)} HP">%</label>` +
     select(`data-f="status" aria-label="${esc(m.name)} status" ${m.fainted ? 'disabled' : ''}`, ['', ...options.statuses].map(s => [s, STATUS_NAMES[s]]), m.status, 'rb-edst st-' + (m.status || 'none')) + `</div>`;
+  const slpVal = m.sleepTurns ?? options.sleepRange.defaultTurns;
+  const slpRow = `<label class="rb-edslp" ${m.status === 'slp' && !m.fainted ? '' : 'hidden'}><span>Sleep</span>` +
+    select(`data-f="sleepTurns" aria-label="${esc(m.name)} remaining sleep turns" ${m.fainted ? 'disabled' : ''}`, options.sleepTurns, slpVal) + `</label>`;
   const extra = m.active ? `<div class="rb-edboosts">${options.boosts.map(b => `<label><span>${STAT[b]}</span>` +
       select(`data-boost="${b}" aria-label="${esc(m.name)} ${STAT[b]}"`, levels, m.boosts[b] || 0, (m.boosts[b] || 0) > 0 ? 'up' : (m.boosts[b] || 0) < 0 ? 'down' : '') + `</label>`).join('')}</div>` +
     (options.items ? `<label class="rb-editem"><span>Item</span><input class="textbox" data-f="item" list="${heldItems(state.gen)}" value="${esc(m.itemName)}" autocomplete="off" aria-label="${esc(m.name)} item"></label>` : '') : '';
-  return `<div class="rb-edmon ${m.active ? 'on' : ''} ${m.fainted ? 'fnt' : ''}" data-s="${si}" data-k="${m.k}">${head}${extra}</div>`;
+  return `<div class="rb-edmon ${m.active ? 'on' : ''} ${m.fainted ? 'fnt' : ''}" data-s="${si}" data-k="${m.k}">${head}${slpRow}${extra}</div>`;
 }
 
 function sideHTML(si) {
@@ -97,7 +100,11 @@ function render() {
     const bar = input.closest('.rb-edhd').querySelector('.rb-hpbar span');
     bar.style.width = v + '%'; bar.className = 'hp-' + hpColor(v);
   };
-  for (const s of el.querySelectorAll('[data-f=status]')) s.onchange = () => { s.className = s.className.replace(/st-\w+/, 'st-' + (s.value || 'none')); };
+  for (const s of el.querySelectorAll('[data-f=status]')) s.onchange = () => {
+    s.className = s.className.replace(/st-\w+/, 'st-' + (s.value || 'none'));
+    const slp = s.closest('.rb-edmon').querySelector('.rb-edslp');
+    if (slp) slp.hidden = s.value !== 'slp';
+  };
   for (const s of el.querySelectorAll('[data-boost]')) s.onchange = () => { s.classList.toggle('up', +s.value > 0); s.classList.toggle('down', +s.value < 0); };
   $id('btnEditClose').onclick = $id('btnEditCancel').onclick = close;
   $id('btnEditApply').onclick = apply;
@@ -121,6 +128,11 @@ function collect() {
     }
     const st = row.querySelector('[data-f=status]');
     if (!st.disabled && st.value !== m.status && c.hp !== 0) c.status = st.value;
+    const slpBox = row.querySelector('[data-f=sleepTurns]');
+    if (slpBox && !st.disabled && st.value === 'slp' && c.hp !== 0) {
+      const turns = +slpBox.value;
+      if (Number.isInteger(turns) && (st.value !== m.status || turns !== m.sleepTurns)) c.sleepTurns = turns;
+    }
     for (const b of row.querySelectorAll('[data-boost]')) {
       if (+b.value !== (m.boosts[b.dataset.boost] || 0)) (c.boosts ||= {})[b.dataset.boost] = +b.value;
     }

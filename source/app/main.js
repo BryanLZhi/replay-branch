@@ -7,6 +7,7 @@ import {route, wireDialogs} from './load.js';
 import {wireLanding} from './landing.js';
 import {listenForTooltips} from './tooltips.js';
 import {wireChapters} from './chapters.js';
+import {wirePuzzles} from './puzzles.js';
 
 // Hover tooltips for older generations use Showdown's teambuilder tables (16 MB); fetch them once the page is usable.
 const TEAMBUILDER_TABLES = 'https://play.pokemonshowdown.com/data/teambuilder-tables.js?a7';
@@ -44,6 +45,7 @@ S.ready.catch(e => {
 wireDialogs();
 wireLanding();
 wireChapters();
+wirePuzzles();
 $id('home').onclick = e => { e.preventDefault(); history.pushState(null, '', location.pathname); route(); };
 window.addEventListener('popstate', route);
 route();

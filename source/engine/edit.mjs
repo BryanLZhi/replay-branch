@@ -6,6 +6,7 @@
 // editPosition plays it on a saved battle with the simulator's own functions where it has them, and returns the battle and
 // the protocol lines that show the change in Showdown's viewer (silent: the log says nothing, the field and statbars change).
 import {restore, omniscient, gen1Stats, refreshLocks} from './core.mjs';
+import {sleepTurnRange, sleepTurnsToTime, sleepTimeToTurns, sleepTurnOptions, formatSleepSummary} from './sleep.mjs';
 
 export const EDIT_STATUSES = ['brn', 'par', 'psn', 'tox', 'slp', 'frz'];
 export const EDIT_BOOSTS = ['atk', 'def', 'spa', 'spd', 'spe', 'accuracy', 'evasion'];
@@ -30,6 +31,8 @@ export function editOptions(gen) {
     trickRoom: gen >= 4,
     side: Object.entries(EDIT_SIDE).filter(([, c]) => gen >= c[1]).map(([id, c]) => [id, c[0], layersMax(id, gen)]),
     items: gen >= 2,
+    sleepTurns: sleepTurnOptions(gen),
+    sleepRange: sleepTurnRange(gen),
   };
 }
 export const weatherName = id => EDIT_WEATHERS[id]?.[0] || STRONG_WEATHERS[id] || id;
@@ -52,7 +55,9 @@ export function editState(battle) {
       })),
       mons: side.pokemon.map((p, k) => ({
         k, name: p.name, species: p.species.name, active: onField(side, p), fainted: !!p.fainted || !p.hp, hp: percent(p),
-        status: p.fainted || p.status === 'fnt' ? '' : p.status || '', boosts: {...p.boosts}, item: p.item || '', itemName: p.item ? battle.dex.items.get(p.item).name : '',
+        status: p.fainted || p.status === 'fnt' ? '' : p.status || '',
+        sleepTurns: !p.fainted && p.status === 'slp' ? sleepTimeToTurns(p.statusState?.time, battle.gen) : null,
+        boosts: {...p.boosts}, item: p.item || '', itemName: p.item ? battle.dex.items.get(p.item).name : '',
       })),
     })),
   };
@@ -86,7 +91,12 @@ export function editPosition(json, edit) {
       battle.add('-heal', sp, sp.getHealth, '[from] move: Revival Blessing', '[silent]');
     }
     if (m.hp === 0) { fainting.push(sp); continue; }
-    if (m.status !== undefined && m.status !== sp.status && (m.status === '' || EDIT_STATUSES.includes(m.status))) setStatus(battle, sp, m.status, active, quiet);
+    if (m.status !== undefined && m.status !== sp.status && (m.status === '' || EDIT_STATUSES.includes(m.status))) setStatus(battle, sp, m.status, active, quiet, m.sleepTurns);
+    else if (sp.status === 'slp' && Number.isInteger(m.sleepTurns)) {
+      const t = sleepTurnsToTime(m.sleepTurns, gen);
+      sp.statusState.time = t;
+      sp.statusState.startTime = Math.max(sp.statusState.startTime || 0, t);
+    }
     if (m.hp !== undefined && hpOf(sp, m.hp) !== sp.hp) {
       sp.hp = hpOf(sp, m.hp);
       battle.add('-sethp', sp, sp.getHealth, '[silent]');
@@ -179,7 +189,7 @@ function hpOf(sp, pct) {
 }
 
 // Status: on the field through the simulator (its own message, and what reacts to it); on the bench set as it is.
-function setStatus(battle, sp, status, active, quiet) {
+function setStatus(battle, sp, status, active, quiet, sleepTurns) {
   const from = battle.log.length;
   if (sp.status) {
     if (active) sp.cureStatus(true);
@@ -190,8 +200,11 @@ function setStatus(battle, sp, status, active, quiet) {
     sp.status = status; sp.statusState = battle.initEffectState({id: status, target: sp});
     battle.add('-status', sp, status, '[silent]');
   }
-  // sleep: the middle of its turns (gens 1-2: 1-7, later 1-3); bad poison from its first turn
-  if (status === 'slp') sp.statusState.time = sp.statusState.startTime = battle.gen <= 2 ? 4 : 3;
+  // sleep: exact gen 1-9 mapping (gen 2-9 time = N + 1 so time=1 wakes this turn; gen 1 keeps 1-7)
+  if (status === 'slp') {
+    const t = sleepTurnsToTime(sleepTurns, battle.gen);
+    sp.statusState.time = sp.statusState.startTime = t;
+  }
   if (status === 'tox') sp.statusState.stage = 0;
   quiet(from);
 }
@@ -221,7 +234,11 @@ export function editSummary(battle, edit) {
     if (!sp) continue;
     const bits = [];
     if (m.hp !== undefined) bits.push(m.hp ? m.hp + '%' : 'fainted');
-    if (m.status !== undefined && m.hp !== 0) bits.push(m.status ? m.status.toUpperCase() : 'cured');
+    if (m.status !== undefined && m.hp !== 0) {
+      bits.push(m.status === 'slp' && Number.isInteger(m.sleepTurns) ? `SLP (${formatSleepSummary(m.sleepTurns, battle.gen)})` : m.status ? m.status.toUpperCase() : 'cured');
+    } else if (Number.isInteger(m.sleepTurns) && m.hp !== 0) {
+      bits.push(`SLP (${formatSleepSummary(m.sleepTurns, battle.gen)})`);
+    }
     for (const [stat, v] of Object.entries(m.boosts || {})) if (v !== sp.boosts[stat]) bits.push(`${v > 0 ? '+' : ''}${v} ${STAT[stat]}`);
     if (m.item !== undefined) bits.push(m.item ? '@ ' + battle.dex.items.get(m.item).name : 'no item');
     if (bits.length) out['p' + (m.s + 1)].push(`${sp.name} ${bits.join(' ')}`);
