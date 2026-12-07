@@ -54,6 +54,7 @@ body.dark .blocklink:hover { background: rgba(255, 255, 255, .1); border-color: 
 .rb-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; height: 44px; margin: 0;
   padding: 8px max(16px, calc(50% - 590px)); background: linear-gradient(to bottom, rgba(255, 255, 255, .3), transparent); }
 .rb-head #home { font-size: 15pt; font-weight: bold; color: #fff; text-decoration: none; text-shadow: #000 0 -1px 0; }
+.rb-head a.button { text-decoration: none; display: inline-flex; align-items: center; white-space: nowrap; }
 .rb-head span { display: flex; gap: 6px; }
 body[data-page=landing] .rb-head { padding-left: max(16px, calc(50% - 400px)); padding-right: max(16px, calc(50% - 400px)); }
 
