@@ -3371,13 +3371,13 @@ function renderPicker(pos) {
     groups2 = why ? [`<span class="rb-dim">${why}</span>`] : sides.map((si) => `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>` + (doubles ? [0, 1] : [0]).map((place) => `<button type="button" class="rb-slot quiet" ${playing ? `data-slot="${si}" data-place="${place}"` : "disabled"}>&hellip;</button>`).join("") + `</div>`);
   } else {
     const need = [0, 1].map((si) => requestOf(pos, si));
-    if (guard.active && !S.menu && !isPlaying()) {
+    if (guard.active && !S.menu) {
       const myReq = need[S.puzzle.mySide];
       const myPlaces = myReq ? placesOf(pos, S.puzzle.mySide, myReq) : [];
       if (myPlaces.length) S.menu = keyOf(S.puzzle.mySide, myPlaces[0]);
     }
     const turn = barTurn(pos);
-    playable = !!turn;
+    playable = !!turn && !(guard.active && isPlaying());
     const sides = guard.hideOppPicker ? [S.puzzle.mySide] : [0, 1];
     groups2 = sides.map((si) => {
       const req = need[si];
@@ -3428,6 +3428,7 @@ function openMenu(pos, si, place, byKeyboard = false) {
   S.aim = null;
   lastOpenByKeyboard = !!byKeyboard;
   if (isPlaying()) {
+    if (S.puzzle) return;
     S.psb.pause();
     S.menu = key;
     go(S.cur, { force: true });
@@ -4318,7 +4319,10 @@ function newBattle(lines) {
 function onBattleEvent(state) {
   if (S.seeking) return;
   if (S.psMode !== "main") {
-    if (state === "atqueueend" && !S.psb.paused) S.psb.pause();
+    if (state === "atqueueend" && !S.psb.paused) {
+      S.psb.pause();
+      renderPanels();
+    }
     return;
   }
   const b = S.psb;

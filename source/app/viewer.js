@@ -208,7 +208,10 @@ function newBattle(lines) {
 // would wait for more of the log), so the controls show Play again.
 function onBattleEvent(state) {
   if (S.seeking) return;
-  if (S.psMode !== 'main') { if (state === 'atqueueend' && !S.psb.paused) S.psb.pause(); return; }
+  if (S.psMode !== 'main') {
+    if (state === 'atqueueend' && !S.psb.paused) { S.psb.pause(); renderPanels(); }
+    return;
+  }
   const b = S.psb;
   if (S.stopAt && b.turn >= S.stopAt) { S.stopAt = null; b.pause(); }
   const t = b.ended ? S.rep.lastTurn + 1 : Math.min(b.turn, S.rep.lastTurn + 1);
