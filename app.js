@@ -4155,7 +4155,9 @@ function attachToEmbed() {
     e.stopPropagation();
     setPicker(e.currentTarget.value === "on");
   });
-  settings.append('<div class="rb-ots-dock" id="otsDock" hidden></div>');
+  const under = Replays.$(".rb-under");
+  if (under.length) under.after('<div class="rb-ots-dock" id="otsDock" hidden></div>');
+  else Replays.$el.append('<div class="rb-ots-dock" id="otsDock" hidden></div>');
   showPickerSetting();
   S.psb = Replays.battle;
   S.psMode = "main";
@@ -4219,14 +4221,16 @@ function renderOtsDock(pos) {
   const battle = pos?.battle || null;
   const sides = ps ? [{ si: ps.mySide, label: "You", hide: false }, { si: ps.foeSide, label: "Opponent", hide: ctsHidden }] : [{ si: 0, label: playerName(0), hide: false }, { si: 1, label: playerName(1), hide: false }];
   const key = `${S.key || ""}:${ctsHidden ? "cts" : "ots"}`;
-  const openIdx = /* @__PURE__ */ new Set();
+  const isDesktop = typeof window !== "undefined" && window.innerWidth > 1e3;
+  const openMap = /* @__PURE__ */ new Map();
   if (dock.dataset.key === key) {
     dock.querySelectorAll("details[data-ots-si]").forEach((el) => {
-      if (el.open) openIdx.add(el.dataset.otsSi);
+      openMap.set(el.dataset.otsSi, !!el.open);
     });
   }
   dock.dataset.key = key;
-  const html = sides.filter((s) => !s.hide && sets[s.si]?.length).map(({ si, label }) => {
+  const visibleSides = sides.filter((s) => !s.hide && sets[s.si]?.length);
+  const html = visibleSides.map(({ si, label }) => {
     const faintedNames = /* @__PURE__ */ new Set();
     const activeNames = /* @__PURE__ */ new Set();
     if (battle?.sides?.[si]) {
@@ -4249,19 +4253,13 @@ function renderOtsDock(pos) {
       return { mon, idx, active, fainted, rank: active ? 0 : fainted ? 2 : 1 };
     }).sort((a, b) => a.rank - b.rank || a.idx - b.idx);
     const cards = ordered.map(({ mon, active, fainted }) => renderOtsMon(mon, { active, fainted })).join("");
-    const isOpen = openIdx.has(String(si)) ? " open" : "";
-    return `<details class="rb-ots-sheet" data-ots-si="${si}"${isOpen}><summary>Open team sheet for ${esc(label)}</summary><div class="rb-ots-card">${cards}</div></details>`;
+    const wantOpen = openMap.has(String(si)) ? openMap.get(String(si)) : isDesktop;
+    const isOpen = wantOpen ? " open" : "";
+    return `<details class="rb-ots-sheet" data-ots-si="${si}"${isOpen}><summary>${esc(label)} &mdash; Team Sheet</summary><div class="rb-ots-card">${cards}</div></details>`;
   }).join("");
+  dock.dataset.count = String(visibleSides.length);
   dock.innerHTML = html;
   dock.hidden = !html;
-  dock.querySelectorAll("details.rb-ots-sheet").forEach((el) => {
-    el.addEventListener("toggle", () => {
-      if (!el.open) return;
-      dock.querySelectorAll("details.rb-ots-sheet").forEach((other) => {
-        if (other !== el) other.open = false;
-      });
-    });
-  });
 }
 function fixEffectUrls() {
   if (!window.BattleEffects || !Dex.fxPrefix) return;
