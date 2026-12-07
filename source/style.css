@@ -524,3 +524,5 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
   .rb-pz-tbl .rb-pz-opt { display: none; }
   .rb-pz-tbl th, .rb-pz-tbl td { padding: 4px; font-size: 8.5pt; }
 }
+body.rb-in-puzzle #rbTitle,
+body.rb-in-puzzle #studySec { display: none !important; }

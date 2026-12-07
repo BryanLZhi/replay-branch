@@ -53,10 +53,15 @@ export function exitPuzzle() {
 
 function updateHeaderButtons() {
   const inPuzzle = !!S.puzzle;
+  document.body?.classList?.toggle('rb-in-puzzle', inPuzzle);
   const share = $id('btnShare');
   const add = $id('btnAddStudy');
   if (share) share.hidden = inPuzzle;
   if (add) add.hidden = inPuzzle;
+  const title = $id('rbTitle');
+  const study = $id('studySec');
+  if (title) title.hidden = inPuzzle;
+  if (study) study.hidden = inPuzzle;
 }
 
 // ---------------------------------------------------------------- pack loading
@@ -235,6 +240,7 @@ export async function openPuzzle(pz) {
     err: '',
   };
   // Hide foe sets while unsolved in CTS mode (prevents load.js Smogon auto-fill + calc leaks).
+  updateHeaderButtons();
   const known = pz.hideFoeSets
     ? [pz.mySide === 0 ? pz.sets[0] : null, pz.mySide === 1 ? pz.sets[1] : null]
     : pz.sets;
