@@ -1,15 +1,18 @@
 // Endgame Puzzle Mode: static JSON pack + local JSON file loader, mode tabs, ephemeral loading
-// (never calls save() to localStorage), strict anti-spoiler guards while unsolved, interactive
-// multi-step PV grading, and post-solve breakdown + full replay-branch study unlock.
+// (never calls save() to localStorage), strict anti-spoiler guards while unsolved, compact OTS
+// speed/item/Tera strip, interactive multi-step PV + follow-up playback, and post-solve breakdown.
 import {S, E, $id, esc, pid, clearPicks} from './state.js';
-import {addNode, compute, deleteNode} from './study.js';
+import {addNode, compute, deleteNode, isReplayPos, replayTurn, replayTurnPos} from './study.js';
 import {go, renderPanels} from './navigation.js';
 import {setViewpoint} from './viewer.js';
 import {loadText, showPage} from './load.js';
 import {renderChapterBar} from './chapters.js';
 import {
   PUZZLE_MODES, normalizePack, resolveCanonicalAction, choiceToCanonical,
-  canonicalActionsMatch, gradeAction, getAntiSpoilerState, mergeSpoilerSets,
+  canonicalActionsMatch, formatCanonicalAction, gradeAction, getAntiSpoilerState,
+  mergeSpoilerSets, computeEffectiveSpeed, formatSpeedBadge, formatEloBadge,
+  selectDisplayedActions, buildSolutionLine, buildActionLine,
+  canPlayUnsolvedRefutation, shouldRevealSpoilersBeforeStep,
 } from './puzzle-logic.js';
 
 const DEFAULT_PACK_URL = 'puzzles/human_puzzles_sampler.json';
@@ -19,10 +22,24 @@ let packTried = false;      // whether default pack fetch has been attempted
 let packErr = '';
 let selectedMode = PUZZLE_MODES[0].id;
 const progress = new Map(); // puzzle.id -> 'solved' | 'revealed' (in-memory only, never localStorage)
+let playbackTimer = null;
 
 export const puzzleGuard = () => getAntiSpoilerState(S.puzzle);
 
+function clearPlaybackTimer() {
+  if (playbackTimer) {
+    clearTimeout(playbackTimer);
+    playbackTimer = null;
+  }
+}
+
+function stopPlayback() {
+  clearPlaybackTimer();
+  if (S.puzzle?.playback) S.puzzle.playback.playing = false;
+}
+
 export function exitPuzzle() {
+  stopPlayback();
   if (!S.puzzle) return;
   S.puzzle = null;
   S.ephemeral = false;
@@ -95,7 +112,29 @@ async function handlePackFile(file) {
 
 const puzzlesInMode = modeId => (pack?.puzzles || []).filter(p => p.mode === modeId);
 const modeMeta = modeId => PUZZLE_MODES.find(m => m.id === modeId) || PUZZLE_MODES[0];
-const diffClass = d => 'd-' + String(d || 'Medium').toLowerCase();
+
+function tierClass(tier) {
+  const t = String(tier || '').trim().toLowerCase();
+  if (t === 'clean win') return 't-clean';
+  if (t === 'lock it in' || t === 'best line' || t === 'crit-proof') return 't-lock';
+  if (t === 'save the game') return 't-save';
+  return 't-other';
+}
+
+// Render tier + Tournament/Elo metadata badges (never raw Easy/Medium/Hard/Master difficulty badges).
+function puzzleMetaBadgesHTML(pz) {
+  const out = [];
+  if (pz.tier) {
+    out.push(`<span class="rb-pz-badge tier ${tierClass(pz.tier)}">${esc(pz.tier)}</span>`);
+  }
+  if (pz.isTournament) {
+    out.push('<span class="rb-pz-badge tour">Tournament</span>');
+  } else {
+    const eloText = formatEloBadge(pz.elo);
+    if (eloText) out.push(`<span class="rb-pz-badge elo">${esc(eloText)}</span>`);
+  }
+  return out.join('');
+}
 
 function puzzleTitle(pz, idxInMode) {
   if (pz.title) return pz.title;
@@ -148,10 +187,11 @@ export function renderLandingPuzzles() {
   const rows = list.length ? list.map((pz, i) => {
     const st = progress.get(pz.id);
     const mark = st === 'solved' ? '<span class="rb-pz-st ok">Solved</span>' : st === 'revealed' ? '<span class="rb-pz-st rev">Revealed</span>' : '';
+    const badges = puzzleMetaBadgesHTML(pz);
     return `<a href="#pz-${esc(pz.id)}" class="blocklink rb-pz-item" data-open-pz="${esc(pz.id)}">` +
       `<span><small>${esc(pz.replay.format)} · Turn ${pz.puzzleTurn} · ${pz.side === 'p2' ? 'P2' : 'P1'}</small><br>` +
       `<strong>${esc(puzzleTitle(pz, i))}</strong></span>` +
-      `<span class="rb-pz-tags">${mark}<span class="rb-pz-diff ${diffClass(pz.difficulty)}">${esc(pz.difficulty)}</span></span></a>`;
+      `<span class="rb-pz-tags">${mark}${badges}</span></a>`;
   }).join('') : `<p class="rb-dim">${pack ? 'No puzzles in this mode.' : 'No puzzle pack loaded yet. Choose or drop a Puzzle Pack JSON file.'}</p>`;
 
   body.innerHTML =
@@ -174,6 +214,7 @@ export function renderLandingPuzzles() {
 
 // ---------------------------------------------------------------- opening & playing a puzzle
 export async function openPuzzle(pz) {
+  stopPlayback();
   await S.ready;
   selectedMode = pz.mode;
   const foeSide = 1 - pz.mySide;
@@ -187,6 +228,10 @@ export async function openPuzzle(pz) {
     attempts: [],
     lastGrade: null,
     lastUserChoice: null,
+    showAllActions: false,
+    playback: null,
+    viewingRefutation: null,
+    spoilersMerged: false,
     err: '',
   };
   showPage('viewer');
@@ -205,6 +250,7 @@ export async function openPuzzle(pz) {
   });
   // Switch viewpoint so "You" is always at the bottom when playing side p2.
   setViewpoint(pz.side === 'p2');
+  window.dispatchEvent(new Event('resize'));
   renderChapterBar(null);
   renderPuzzleBar();
   renderPuzzlePanel();
@@ -220,17 +266,25 @@ export function submitPuzzleMove(pos, pick, gimmick) {
   const ps = S.puzzle;
   if (!ps || ps.solved) return;
   const pz = ps.puzzle;
+  if (ps.viewingRefutation) {
+    stopPlayback();
+    ps.viewingRefutation = null;
+    ps.playback = null;
+    go('r' + pz.puzzleTurn);
+    return;
+  }
   const req = pos.battle?.sides[ps.mySide]?.activeRequest;
   if (!req || req.wait) return;
 
+  stopPlayback();
   ps.err = '';
   const userCan = choiceToCanonical(pick, gimmick, req, 0);
-  if (!userCan) { ps.err = 'Could not read your move choice.'; renderPuzzlePanel(); return; }
+  if (!userCan) { ps.err = 'Could not read your move choice.'; renderPuzzlePanel(pos); return; }
 
   const curStep = pz.pv?.[ps.stepIdx] || null;
   const stepActions = curStep?.actions?.length ? curStep.actions : (ps.stepIdx === 0 ? pz.actions : null);
   const expectedAct = curStep?.myAct || null;
-  const grade = gradeAction(userCan, stepActions, expectedAct);
+  const grade = gradeAction(userCan, stepActions, expectedAct, {tier: pz.tier, mode: pz.mode});
 
   ps.attempts.push({stepIdx: ps.stepIdx, userCan, grade});
   ps.lastGrade = grade;
@@ -244,11 +298,22 @@ export function submitPuzzleMove(pos, pick, gimmick) {
 
   // Winning choice: advance through PV step(s) if present.
   if (curStep) {
-    const ok = advanceStep(pos, pick, gimmick, curStep);
-    if (!ok) { renderPuzzlePanel(); return; }
+    let stepPos = pos;
+    // In CTS mode, merge spoilerSets before stepping the final user decision so hidden foe oppAct resolves cleanly.
+    if (shouldRevealSpoilersBeforeStep(pz, ps.stepIdx)) {
+      revealSpoilerSets(ps);
+      try {
+        const onReplay = pos.kind === 'turn' || pos.kind === 'preview';
+        stepPos = onReplay
+          ? {kind: pos.kind, t: pos.t, battle: replayTurnPos(pos.t, S.study.sets).battle}
+          : {kind: 'line', battle: compute(S.cur).battle};
+      } catch {}
+    }
+    const ok = advanceStep(stepPos, pick, gimmick, curStep);
+    if (!ok) { renderPuzzlePanel(stepPos); return; }
     // Check if there is another user decision step in the PV.
     const curNode = S.study.nodes[S.cur];
-    const b = curNode ? compute(S.cur).battle : pos.battle;
+    const b = curNode ? compute(S.cur).battle : stepPos.battle;
     const myNextReq = b?.sides[ps.mySide]?.activeRequest;
     const moreUserSteps = !b?.ended && ps.stepIdx < pz.pv.length && !!pz.pv[ps.stepIdx].myAct && !!(myNextReq && !myNextReq.wait);
     if (moreUserSteps) {
@@ -314,67 +379,317 @@ function advanceStep(pos, myPick, myGimmick, stepSpec) {
   return true;
 }
 
+function revealSpoilerSets(ps) {
+  if (!ps || ps.spoilersMerged) return;
+  const pz = ps.puzzle;
+  if (!pz?.spoilerSets) return;
+  ps.spoilersMerged = true;
+  S.base = mergeSpoilerSets(S.base, pz.spoilerSets, ps.foeSide);
+  S.study.sets = mergeSpoilerSets(S.study.sets, pz.spoilerSets, ps.foeSide);
+  for (const n of Object.values(S.study.nodes)) {
+    if (n.sets) n.sets = mergeSpoilerSets(n.sets, pz.spoilerSets, ps.foeSide);
+  }
+  S.replayPos.clear();
+  S.lines.clear();
+  S.realDice.clear();
+}
+
 function completePuzzle({revealed}) {
+  stopPlayback();
   const ps = S.puzzle;
   if (!ps) return;
   const pz = ps.puzzle;
   ps.solved = true;
   ps.revealed = !!revealed;
+  ps.viewingRefutation = null;
   progress.set(pz.id, revealed ? 'revealed' : 'solved');
 
   // Reveal spoilerSets (CTS mode) into S.base and S.study.sets so @smogon/calc & Teams tab unlock accurately.
-  if (pz.spoilerSets) {
-    S.base = mergeSpoilerSets(S.base, pz.spoilerSets, ps.foeSide);
-    S.study.sets = mergeSpoilerSets(S.study.sets, pz.spoilerSets, ps.foeSide);
-    for (const n of Object.values(S.study.nodes)) {
-      if (n.sets) n.sets = mergeSpoilerSets(n.sets, pz.spoilerSets, ps.foeSide);
-    }
-    S.replayPos.clear();
-    S.lines.clear();
-    S.realDice.clear();
-  }
+  revealSpoilerSets(ps);
   renderPuzzleBar();
   renderPanels();
 }
 
-function playSolutionPV() {
+// ---------------------------------------------------------------- multi-step playback (pv + followUp + refutations)
+function scheduleNextPlaybackStep(ps) {
+  clearPlaybackTimer();
+  const poll = () => {
+    playbackTimer = null;
+    if (S.puzzle !== ps || !ps.playback?.playing) return;
+    const pb = ps.playback;
+    const curStep = pb.steps[pb.idx];
+    if (!curStep || S.cur !== curStep.id) {
+      pb.playing = false;
+      renderPuzzlePanel();
+      return;
+    }
+    if (pb.idx >= pb.steps.length - 1) {
+      pb.playing = false;
+      renderPuzzlePanel();
+      return;
+    }
+    if (S.psb && !S.psb.atQueueEnd && !S.psb.paused) {
+      playbackTimer = setTimeout(poll, 220);
+      return;
+    }
+    // Brief beat between turns so the user can read the updated HP/Speed strip before the next step animates.
+    playbackTimer = setTimeout(() => {
+      playbackTimer = null;
+      if (S.puzzle !== ps || !ps.playback?.playing) return;
+      if (S.cur !== curStep.id) { pb.playing = false; renderPuzzlePanel(); return; }
+      pb.idx++;
+      const nextStep = pb.steps[pb.idx];
+      if (!nextStep) { pb.playing = false; renderPuzzlePanel(); return; }
+      go(nextStep.id, {animate: true});
+      if (pb.idx < pb.steps.length - 1) scheduleNextPlaybackStep(ps);
+      else { pb.playing = false; renderPuzzlePanel(); }
+    }, 650);
+  };
+  playbackTimer = setTimeout(poll, 350);
+}
+
+function playStepsIntoTree(steps, {label = 'Line', followUpStartIdx = -1, isRefutation = false} = {}) {
+  stopPlayback();
   const ps = S.puzzle;
-  if (!ps || !ps.puzzle.pv?.length) return;
+  if (!ps || !steps?.length) return;
   const pz = ps.puzzle;
-  // Walk the PV from the puzzle start turn into the study tree so the player can step through it.
+  ps.err = '';
   go('r' + pz.puzzleTurn);
   let parent = 'r' + pz.puzzleTurn;
   let sets = S.study.sets;
   let battle = E.takeover(S.rep, pz.puzzleTurn, S.study.sets, [11, 22, 33, 44]).battle;
-  let lastId = null;
-  for (const st of pz.pv) {
+  const built = [];
+  let taggedFollowUp = false;
+
+  for (let i = 0; i < steps.length; i++) {
     if (battle.ended) break;
+    const st = steps[i];
     const choices = {};
     const myReq = battle.sides[ps.mySide].activeRequest;
     const oppReq = battle.sides[ps.foeSide].activeRequest;
-    if (myReq && !myReq.wait && st.myAct) {
+    const needMy = !!(myReq && !myReq.wait);
+    const needOpp = !!(oppReq && !oppReq.wait);
+    if (needMy && st.myAct) {
       const r = resolveCanonicalAction(st.myAct, myReq, 0);
-      if (!r.ok) { ps.err = r.error; break; }
+      if (!r.ok) {
+        if (!built.length) ps.err = r.error;
+        break;
+      }
       choices[pid(ps.mySide)] = r.choice;
     }
-    if (oppReq && !oppReq.wait && st.oppAct) {
+    if (needOpp && st.oppAct) {
       const r = resolveCanonicalAction(st.oppAct, oppReq, 0);
-      if (!r.ok) { ps.err = r.error; break; }
+      if (!r.ok) {
+        if (!built.length) ps.err = r.error;
+        break;
+      }
       choices[pid(ps.foeSide)] = r.choice;
     }
-    if (!Object.keys(choices).length) break;
+    // Require a choice for every side that currently has a non-wait active request.
+    if ((needMy && !choices[pid(ps.mySide)]) || (needOpp && !choices[pid(ps.foeSide)]) || !Object.keys(choices).length) {
+      break;
+    }
     const id = addNode(parent, choices, st.forced || [], st.seed, sets);
     try {
       battle = compute(id).battle;
-      lastId = id; parent = id; sets = undefined;
+      const isFollowUp = st.phase === 'followUp' || (followUpStartIdx >= 0 && i >= followUpStartIdx);
+      if (isFollowUp && !taggedFollowUp) {
+        S.study.nodes[id].comment = st.label || 'Follow-up';
+        taggedFollowUp = true;
+      }
+      built.push({id, phase: isFollowUp ? 'followUp' : (st.phase || 'pv'), label: st.label || '', turn: st.turn});
+      parent = id; sets = undefined;
     } catch (e) {
       deleteNode(id);
-      ps.err = e.message || String(e);
+      if (!built.length) ps.err = e.message || String(e);
       break;
     }
   }
-  if (lastId) go(lastId, {animate: true});
-  else renderPuzzlePanel();
+  clearPicks();
+  if (!built.length) {
+    renderPuzzlePanel();
+    return;
+  }
+
+  ps.playback = {
+    label,
+    steps: built,
+    idx: 0,
+    hasFollowUp: built.some(s => s.phase === 'followUp'),
+    playing: built.length > 1,
+    isRefutation: !!isRefutation,
+  };
+  if (isRefutation && !ps.solved) {
+    ps.viewingRefutation = {label};
+  }
+  go(built[0].id, {animate: true});
+  if (built.length > 1) scheduleNextPlaybackStep(ps);
+}
+
+function playSolutionPV() {
+  const ps = S.puzzle;
+  if (!ps) return;
+  const pz = ps.puzzle;
+  const sol = buildSolutionLine(pz);
+  if (sol.steps.length) {
+    playStepsIntoTree(sol.steps, {label: 'Solution line', followUpStartIdx: sol.followUpStartIdx, isRefutation: false});
+    return;
+  }
+  go('r' + pz.puzzleTurn);
+  renderPanels();
+}
+
+function playActionBranch(actRow, {isRefutation = false} = {}) {
+  const ps = S.puzzle;
+  if (!ps || !actRow) return;
+  const pz = ps.puzzle;
+  const built = buildActionLine(actRow, pz);
+  if (built.steps.length) {
+    const label = isRefutation ? `Refutation (${actRow.label})` : actRow.isBest ? 'Solution line' : `Line: ${actRow.label}`;
+    playStepsIntoTree(built.steps, {label, followUpStartIdx: built.followUpStartIdx, isRefutation});
+    return;
+  }
+  // Fallback when no opponent reply is stored: return to puzzle turn so user can pick opponent move & play.
+  go('r' + pz.puzzleTurn);
+  renderPanels();
+}
+
+// ---------------------------------------------------------------- OTS Speed + Key Item/Tera strip
+function currentBattleForStrip(pz, pos) {
+  if (pos?.battle) return pos.battle;
+  try {
+    if (S.cur && !isReplayPos(S.cur) && S.study?.nodes?.[S.cur]) return compute(S.cur).battle;
+    if (S.rep && S.study?.sets) {
+      const t = isReplayPos(S.cur) ? replayTurn(S.cur) : pz.puzzleTurn;
+      const turn = (t >= 1 && t <= S.rep.lastTurn) ? t : pz.puzzleTurn;
+      return replayTurnPos(turn, S.study.sets).battle;
+    }
+  } catch {}
+  return null;
+}
+
+function otsStripHTML(pz, ps, pos) {
+  if (!pz || pz.hideFoeSets) return '';
+  const battle = currentBattleForStrip(pz, pos);
+  const sidesOrder = [
+    {si: ps.mySide, label: 'You'},
+    {si: ps.foeSide, label: 'Foe'},
+  ];
+
+  const rowsHTML = sidesOrder.map(({si, label}) => {
+    let chips = [];
+    if (battle?.sides?.[si]) {
+      const side = battle.sides[si];
+      const alive = side.pokemon.filter(p => !p.fainted);
+      alive.sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0));
+      const sideTeraUsed = side.pokemon.some(p => !!p.terastallized) ||
+        (battle.gen >= 9 && !side.pokemon.some(p => !!p.canTerastallize));
+      const tailwind = !!side.sideConditions?.tailwind;
+      const weather = battle.field?.weather || '';
+      const terrain = battle.field?.terrain || '';
+
+      chips = alive.map(p => {
+        const species = p.species?.name || p.name || '?';
+        const itemName = p.item ? (E?.Dex?.items?.get(p.item)?.name || p.item) : '';
+        const abilId = p.ability || p.baseAbility || '';
+        const abilName = abilId ? (E?.Dex?.abilities?.get(abilId)?.name || abilId) : '';
+        const protoQuark = p.isActive
+          ? (p.volatiles?.quarkdrive?.bestStat === 'spe' ? 'QD'
+            : p.volatiles?.protosynthesis?.bestStat === 'spe' ? 'Proto' : false)
+          : false;
+        const speInfo = computeEffectiveSpeed({
+          storedSpe: p.storedStats?.spe,
+          baseSpe: p.species?.baseStats?.spe,
+          ev: p.set?.evs?.spe ?? 0,
+          iv: p.set?.ivs?.spe ?? 31,
+          level: p.level || 100,
+          nature: p.set?.nature || '',
+          boost: p.isActive ? (p.boosts?.spe || 0) : 0,
+          item: itemName,
+          ability: abilName,
+          status: p.status || '',
+          protoQuarkSpe: protoQuark,
+          tailwind: p.isActive && tailwind,
+          weather: p.isActive ? weather : '',
+          terrain: p.isActive ? terrain : '',
+          unburdenActive: !!(p.isActive && p.volatiles?.unburden),
+        });
+        const speText = formatSpeedBadge(speInfo);
+        const tera = p.terastallized || p.teraType || '';
+        let teraHTML = '';
+        if (p.terastallized) {
+          teraHTML = `<span class="rb-ots-tera active t-${esc(p.terastallized)}" title="Terastallized (${esc(p.terastallized)})">Tera ${esc(p.terastallized)}</span>`;
+        } else if (tera && !sideTeraUsed) {
+          teraHTML = `<span class="rb-ots-tera avail t-${esc(tera)}" title="Tera available: ${esc(tera)}">Tera ${esc(tera)}</span>`;
+        } else if (tera) {
+          teraHTML = `<span class="rb-ots-tera spent" title="Tera already spent by this side (${esc(tera)})">Tera ${esc(tera)}</span>`;
+        }
+        const moves = (p.moveSlots || []).map(m => m.move).filter(Boolean);
+        const tip = [
+          species,
+          speText,
+          itemName || 'No item',
+          abilName,
+          tera ? `Tera ${tera}${p.terastallized ? ' (active)' : sideTeraUsed ? ' (spent)' : ''}` : '',
+          moves.length ? moves.join(' / ') : '',
+        ].filter(Boolean).join(' · ');
+        const speCls = speInfo.boost > 0 || protoQuark ? 'up' : speInfo.boost < 0 || p.status === 'par' ? 'dn' : '';
+        return `<span class="rb-ots-mon ${p.isActive ? 'active' : ''}" title="${esc(tip)}">` +
+          `<strong class="rb-ots-sp">${esc(species)}</strong>` +
+          `<span class="rb-ots-spe ${speCls}">${esc(speText)}</span>` +
+          `<span class="rb-ots-item ${itemName ? '' : 'none'}">${esc(itemName || 'No item')}</span>` +
+          (abilName ? `<span class="rb-ots-abil">${esc(abilName)}</span>` : '') +
+          teraHTML +
+        `</span>`;
+      });
+    } else if (Array.isArray(pz.sets?.[si])) {
+      chips = pz.sets[si].filter(Boolean).map(s => {
+        const species = s.species || s.name || '?';
+        const baseSpe = E?.Dex?.species?.get(species)?.baseStats?.spe || 0;
+        const speInfo = baseSpe ? computeEffectiveSpeed({
+          baseSpe, ev: s.evs?.spe ?? 0, iv: s.ivs?.spe ?? 31, level: s.level || 100,
+          nature: s.nature || '', item: s.item || '', ability: s.ability || '',
+        }) : null;
+        const speText = speInfo ? formatSpeedBadge(speInfo) : '';
+        const itemName = s.item || '';
+        const abilName = s.ability || '';
+        const teraHTML = s.teraType ? `<span class="rb-ots-tera avail t-${esc(s.teraType)}">Tera ${esc(s.teraType)}</span>` : '';
+        return `<span class="rb-ots-mon">` +
+          `<strong class="rb-ots-sp">${esc(species)}</strong>` +
+          (speText ? `<span class="rb-ots-spe">${esc(speText)}</span>` : '') +
+          `<span class="rb-ots-item ${itemName ? '' : 'none'}">${esc(itemName || 'No item')}</span>` +
+          (abilName ? `<span class="rb-ots-abil">${esc(abilName)}</span>` : '') +
+          teraHTML +
+        `</span>`;
+      });
+    }
+    return `<div class="rb-ots-row"><span class="rb-ots-who ${si === ps.mySide ? 'you' : 'foe'}">${label}</span><div class="rb-ots-mons">${chips.join('')}</div></div>`;
+  }).join('');
+
+  return `<div class="rb-ots" aria-label="Open team sheet speed, item, and Tera summary">${rowsHTML}</div>`;
+}
+
+function playbackBannerHTML(ps, pz) {
+  const pb = ps.playback;
+  if (!pb || !pb.steps.length) return '';
+  const curIdx = pb.steps.findIndex(s => s.id === S.cur);
+  if (curIdx < 0) return '';
+  pb.idx = curIdx;
+  const cur = pb.steps[curIdx];
+  const total = pb.steps.length;
+  const isFollowUp = cur.phase === 'followUp';
+  const phaseBadge = isFollowUp ? ' <span class="rb-pz-badge followup">Follow-up</span>' : '';
+  const statusText = pb.playing
+    ? `${esc(pb.label)} · Step ${curIdx + 1} / ${total}`
+    : `${esc(pb.label)} · Step ${curIdx + 1} / ${total}${curIdx === total - 1 ? (pb.hasFollowUp ? ' (incl. Follow-up)' : '') : ''}`;
+  const hasNext = curIdx < total - 1;
+  return `<div class="rb-pz-pb">` +
+    `<span class="rb-pz-pbtxt">${statusText}${phaseBadge}</span>` +
+    `<span class="rb-pz-btns">` +
+      (hasNext ? `<button type="button" class="button" id="btnPzStepNext">Next step &rsaquo;</button>` : '') +
+      (pb.playing ? `<button type="button" class="button" id="btnPzStopPlay">Stop</button>` : '') +
+      `<button type="button" class="button" id="btnPzBackTurn">Back to Turn ${pz.puzzleTurn}</button>` +
+    `</span></div>`;
 }
 
 // ---------------------------------------------------------------- viewer bars & analysis panel
@@ -391,12 +706,13 @@ export function renderPuzzleBar() {
     const n = puzzlesInMode(m.id).length;
     return `<button type="button" class="button ${pz.mode === m.id ? 'cur' : ''}" data-bar-mode="${m.id}" ${n ? '' : 'disabled'}>${esc(m.short)} (${n})</button>`;
   }).join('');
+  const badges = puzzleMetaBadgesHTML(pz);
 
   bar.hidden = false;
   bar.innerHTML =
     `<button type="button" class="button" id="pzPrev" ${prev ? '' : 'disabled'} title="Previous puzzle">&lsaquo;</button>` +
     `<span class="rb-pz-pos"><strong>${esc(modeMeta(pz.mode).short)}</strong> ${idx >= 0 ? `${idx + 1} / ${list.length}` : ''}</span>` +
-    `<span class="rb-pz-diff ${diffClass(pz.difficulty)}">${esc(pz.difficulty)}</span>` +
+    badges +
     `<button type="button" class="button" id="pzNext" ${next ? '' : 'disabled'} title="Next puzzle">&rsaquo;</button>` +
     `<span class="rb-pz-bartabs">${tabs}</span>` +
     `<label class="button rb-pz-upload" for="pzFileIn" title="Load another puzzle pack JSON">Load JSON</label>` +
@@ -416,7 +732,7 @@ export function renderPuzzleBar() {
   };
 }
 
-export function renderPuzzlePanel() {
+export function renderPuzzlePanel(pos = null) {
   const el = $id('puzzleSec');
   if (!el) return;
   const ps = S.puzzle;
@@ -428,6 +744,14 @@ export function renderPuzzlePanel() {
   const totalSteps = userDecisionCount(pz);
   const completedSteps = pz.pv?.slice(0, ps.stepIdx).filter(s => s.myAct).length || 0;
 
+  // If user navigated back to puzzleTurn manually, exit refutation view cleanly.
+  if (ps.viewingRefutation && S.cur === 'r' + pz.puzzleTurn) {
+    ps.viewingRefutation = null;
+  }
+
+  const otsHTML = otsStripHTML(pz, ps, pos);
+  const pbHTML = playbackBannerHTML(ps, pz);
+
   let statusHTML = '';
   if (!ps.solved) {
     const prompt = pz.prompt || (pz.mode === 'ots_forced_win' ? 'Find the winning move.' : pz.mode === 'cts_cover_all_sets' ? 'Find the move that covers all opponent sets.' : 'Find the move that maximizes your win equity.');
@@ -438,32 +762,55 @@ export function renderPuzzlePanel() {
         fb = `<div class="rb-pz-fb best"><strong>Best move!</strong> Find the follow-up.</div>`;
       } else {
         const cls = ps.lastGrade.tier === 'good' ? 'good' : 'bad';
-        fb = `<div class="rb-pz-fb ${cls}"><strong>${esc(ps.lastGrade.label)}</strong> (−${ps.lastGrade.regretPct.toFixed(1)}% win equity). Try again or reveal the solution.</div>`;
+        const matched = ps.lastGrade.matchedAction;
+        const canRefute = canPlayUnsolvedRefutation(pz, ps, matched);
+        const msg = ps.lastGrade.isLockInNearMiss
+          ? `<strong>${esc(ps.lastGrade.label)}</strong>`
+          : `<strong>${esc(ps.lastGrade.label)}</strong> (−${ps.lastGrade.regretPct.toFixed(1)}% win equity). Try again or reveal.`;
+        const acts = [];
+        if (canRefute && !ps.viewingRefutation) {
+          acts.push(`<button type="button" class="button" id="btnPzPlayRef">Play refutation</button>`);
+        }
+        if (ps.viewingRefutation) {
+          acts.push(`<button type="button" class="button" id="btnPzRetryTurn"><strong>Retry Turn ${pz.puzzleTurn}</strong></button>`);
+        }
+        fb = `<div class="rb-pz-fb ${cls}"><span class="rb-pz-fbmsg">${msg}</span>` +
+          (acts.length ? `<span class="rb-pz-btns">${acts.join('')}</span>` : '') + `</div>`;
       }
     }
     statusHTML =
+      otsHTML +
       `<div class="rb-pz-head"><h2>${esc(prompt)}${stepTag}</h2>` +
       `<span class="rb-pz-btns"><button type="button" class="button" id="btnPzReveal">Reveal solution</button></span></div>` +
+      pbHTML +
       fb + (ps.err ? `<p class="rb-err">${esc(ps.err)}</p>` : '');
   } else {
     const g = ps.lastGrade;
     const headMsg = ps.revealed ? 'Solution revealed'
       : g ? `Solved — ${g.label}${g.regretPct > 0 ? ` (−${g.regretPct.toFixed(1)}%)` : ''}` : 'Solved';
     const cls = ps.revealed ? 'rev' : 'best';
+    const sol = buildSolutionLine(pz);
+    const hasPlayPV = sol.steps.length > 0;
+    const humanLabel = pz.humanActLabel || (pz.humanAct ? formatCanonicalAction(pz.humanAct) : '');
+    const humanHTML = humanLabel
+      ? `<p class="rb-pz-human">In the real game, the player chose <strong>${esc(humanLabel)}</strong>.</p>`
+      : '';
     statusHTML =
       `<div class="rb-pz-head"><h2 class="rb-pz-title ${cls}">${esc(headMsg)}</h2>` +
       `<span class="rb-pz-btns">` +
-        (pz.pv?.length ? `<button type="button" class="button" id="btnPzPlayPV">Play PV</button>` : '') +
+        (hasPlayPV ? `<button type="button" class="button" id="btnPzPlayPV" title="${sol.followUpStartIdx >= 0 ? 'Play solution + follow-up turns' : 'Play solution line'}">Play line</button>` : '') +
         `<button type="button" class="button" id="btnPzRetry">Retry</button>` +
         (next ? `<button type="button" class="button" id="btnPzNext"><strong>Next &rsaquo;</strong></button>` : '') +
       `</span></div>` +
+      pbHTML +
+      otsHTML +
       (ps.err ? `<p class="rb-err">${esc(ps.err)}</p>` : '') +
+      humanHTML +
       (pz.explanation ? `<p class="rb-pz-exp">${esc(pz.explanation)}</p>` : '') +
-      actionsTableHTML(pz, ps.lastUserChoice) +
+      actionsTableHTML(pz, ps.lastUserChoice, ps.showAllActions) +
       worldBreakdownHTML(pz) +
       mcStatsHTML(pz) +
-      spoilerSetsHTML(pz, ps.foeSide) +
-      `<p class="rb-note rb-pz-unlock">Full study board, Teams tab, Dice editor and damage calcs are now unlocked — branch freely.</p>`;
+      spoilerSetsHTML(pz, ps.foeSide);
   }
 
   el.hidden = false;
@@ -477,29 +824,85 @@ export function renderPuzzlePanel() {
   if (retry) retry.onclick = () => openPuzzle(pz);
   const nxt = $id('btnPzNext');
   if (nxt && next) nxt.onclick = () => openPuzzle(next);
+
+  const playRef = $id('btnPzPlayRef');
+  if (playRef && ps.lastGrade?.matchedAction) {
+    playRef.onclick = () => playActionBranch(ps.lastGrade.matchedAction, {isRefutation: true});
+  }
+  const retryTurn = $id('btnPzRetryTurn');
+  if (retryTurn) {
+    retryTurn.onclick = () => {
+      stopPlayback();
+      ps.viewingRefutation = null;
+      ps.playback = null;
+      go('r' + pz.puzzleTurn);
+    };
+  }
+  const backTurn = $id('btnPzBackTurn');
+  if (backTurn) {
+    backTurn.onclick = () => {
+      stopPlayback();
+      ps.viewingRefutation = null;
+      ps.playback = null;
+      go('r' + pz.puzzleTurn);
+    };
+  }
+  const stopBtn = $id('btnPzStopPlay');
+  if (stopBtn) {
+    stopBtn.onclick = () => { stopPlayback(); renderPuzzlePanel(pos); };
+  }
+  const stepNext = $id('btnPzStepNext');
+  if (stepNext && ps.playback) {
+    stepNext.onclick = () => {
+      const pb = ps.playback;
+      clearPlaybackTimer();
+      pb.playing = false;
+      const nextStep = pb.steps[pb.idx + 1];
+      if (nextStep) {
+        pb.idx++;
+        go(nextStep.id, {animate: true});
+      }
+    };
+  }
+  const toggleMoves = $id('btnPzToggleMoves');
+  if (toggleMoves) {
+    toggleMoves.onclick = () => {
+      ps.showAllActions = !ps.showAllActions;
+      renderPuzzlePanel(pos);
+    };
+  }
+  for (const b of el.querySelectorAll('[data-play-act]')) b.onclick = () => {
+    const aRow = pz.actions?.[Number(b.dataset.playAct)];
+    if (aRow) playActionBranch(aRow, {isRefutation: !aRow.isBest});
+  };
 }
 
-function actionsTableHTML(pz, userChoice) {
+function actionsTableHTML(pz, userChoice, showAll = false) {
+  const {rows, hiddenCount, totalCount} = selectDisplayedActions(pz.actions, userChoice, {showAll});
   const hasMin = pz.actions.some(a => a.minWinPct !== undefined);
-  const hasPrior = pz.actions.some(a => a.policyPct !== undefined);
-  const rows = pz.actions.map(a => {
+  const hasPlay = pz.actions.some(a => buildActionLine(a, pz).steps.length > 0);
+  const body = rows.map(({action: a, idx: i}) => {
     const isBest = a.regretPct <= 2.0 || a.isBest;
     const isMine = userChoice && canonicalActionsMatch(userChoice, a.act);
     const tag = a.isTrap ? ' <span class="rb-pz-tag trap">Trap</span>' : isBest ? ' <span class="rb-pz-tag best">Best</span>' : '';
     const mine = isMine ? ' <span class="rb-pz-tag mine">You</span>' : '';
+    const canPlay = buildActionLine(a, pz).steps.length > 0;
     return `<tr class="${isBest ? 'best' : a.isTrap ? 'trap' : ''}">` +
       `<td>${esc(a.label)}${tag}${mine}</td>` +
       `<td class="num"><b>${a.winPct.toFixed(1)}%</b></td>` +
-      (hasMin ? `<td class="num">${a.minWinPct !== undefined ? a.minWinPct.toFixed(1) + '%' : '—'}</td>` : '') +
+      (hasMin ? `<td class="num rb-pz-opt">${a.minWinPct !== undefined ? a.minWinPct.toFixed(1) + '%' : '—'}</td>` : '') +
       `<td class="num">${a.regretPct > 0 ? '−' + a.regretPct.toFixed(1) + '%' : '0.0%'}</td>` +
-      (hasPrior ? `<td class="num">${a.policyPct !== undefined ? a.policyPct.toFixed(1) + '%' : '—'}</td>` : '') +
+      (hasPlay ? `<td class="num">${canPlay ? `<button type="button" class="button" data-play-act="${i}" title="Play line vs toughest reply">Play line</button>` : ''}</td>` : '') +
     `</tr>`;
   }).join('');
+  const toggleHTML = hiddenCount > 0
+    ? `<div class="rb-pz-more"><button type="button" class="rb-linkbtn" id="btnPzToggleMoves">${showAll ? 'Hide extra moves' : `Show all ${totalCount} moves`}</button></div>`
+    : '';
   return `<table class="rb-pz-tbl"><thead><tr><th>Move</th><th class="num">Win %</th>` +
-    (hasMin ? `<th class="num">Min %</th>` : '') +
+    (hasMin ? `<th class="num rb-pz-opt">Min %</th>` : '') +
     `<th class="num">Regret</th>` +
-    (hasPrior ? `<th class="num">Prior</th>` : '') +
-    `</tr></thead><tbody>${rows}</tbody></table>`;
+    (hasPlay ? `<th class="num"></th>` : '') +
+    `</tr></thead><tbody>${body}</tbody></table>${toggleHTML}`;
 }
 
 function worldBreakdownHTML(pz) {

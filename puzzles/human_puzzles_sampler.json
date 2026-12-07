@@ -1,0 +1,1848 @@
+{
+  "title": "Gen 9 OU Endgame Puzzles (Curated)",
+  "version": "v2.7-curated-2026-12-06",
+  "puzzles": [
+    {
+      "id": "HR_gen9ou-2672672061_t45_p1",
+      "mode": "ots_forced_win",
+      "tier": "Lock It In",
+      "difficulty": "Hard",
+      "themes": [
+        "lock_it_in",
+        "pp_timer_stall"
+      ],
+      "title": "Garganacl vs Gholdengo (2v1)",
+      "prompt": "",
+      "explanation": "",
+      "side": "p1",
+      "puzzleTurn": 45,
+      "hideFoeSets": false,
+      "replay": {
+        "id": "HR_gen9ou-2672672061_t45_p1",
+        "format": "[Gen 9] OU",
+        "formatid": "gen9ou",
+        "players": [
+          "You",
+          "Opponent"
+        ],
+        "log": "|gametype|singles\n|player|p1|You|\n|player|p2|Opponent|\n|gen|9\n|tier|[Gen 9] OU\n|rule|HP Percentage Mod: HP is shown in percentages\n|rule|Endless Battle Clause: Forcing endless battles is banned\n|rule|Species Clause: Limit one of each Pok\u00e9mon\n|rule|OHKO Clause: OHKO moves are banned\n|rule|Evasion Items Clause: Evasion items are banned\n|rule|Evasion Moves Clause: Evasion moves are banned\n|rule|Evasion Abilities Clause: Evasion abilities are banned\n|rule|Sleep Moves Clause: Sleep-inducing moves are banned\n|clearpoke\n|poke|p1|Alomomola, F|\n|poke|p1|Garganacl, M|\n|poke|p1|Iron Treads|\n|poke|p1|Lokix, M|\n|poke|p1|Tornadus-Therian, M|\n|poke|p1|Weezing-Galar, M|\n|poke|p2|Hatterene, F|\n|poke|p2|Great Tusk|\n|poke|p2|Darkrai|\n|poke|p2|Gholdengo|\n|poke|p2|Ogerpon-Wellspring, F|\n|poke|p2|Dragonite, F|\n|teampreview\n|showteam|p1|Alomomola||RockyHelmet|Regenerator|Wish,Scald,FlipTurn,Protect|Relaxed|252,,252,,4,|F|,,,,,0|||,,,,,Ghost]Garganacl||Leftovers|PurifyingSalt|SaltCure,StealthRock,Protect,Recover|Careful|252,,52,,204,|M||||,,,,,Water]Iron Treads||Leftovers|QuarkDrive|KnockOff,StealthRock,Earthquake,RapidSpin|Jolly|,252,,,4,252|||||,,,,,Ghost]Lokix||ChoiceBand|TintedLens|FirstImpression,Uturn,KnockOff,LeechLife|Adamant|,252,4,,,252|M||||,,,,,Bug]Tornadus-Therian||LifeOrb|Regenerator|HeatWave,GrassKnot,BleakwindStorm,NastyPlot|Timid|,,,252,4,252|M|,0,,,,|||,,,,,Flying]Weezing-Galar||EjectButton|NeutralizingGas|Defog,WillOWisp,SludgeBomb,PainSplit|Bold|248,,252,,8,|M|,0,,,,|||,,,,,Water\n|showteam|p2|Hatterene||RockyHelmet|MagicBounce|PsychicNoise,DrainingKiss,PainSplit,Nuzzle|Bold|252,,204,,,52|F||||,,,,,Flying]Great Tusk||RockyHelmet|Protosynthesis|StealthRock,IceSpinner,HeadlongRush,RapidSpin|Jolly|252,4,,,,252|||||,,,,,Steel]Darkrai||ChoiceSpecs|BadDreams|DarkPulse,Trick,FocusBlast,IceBeam|Timid|,,4,252,,252|||||,,,,,Dark]Gholdengo||CovertCloak|GoodasGold|Recover,ShadowBall,MakeItRain,NastyPlot|Modest|,,,252,4,252||,0,,,,|||,,,,,Water]Ogerpon-Wellspring||WellspringMask|WaterAbsorb|IvyCudgel,Uturn,Spikes,KnockOff|Jolly|,252,,,4,252|F||||,,,,,Water]Dragonite||SilkScarf|Multiscale|ExtremeSpeed,Roost,DragonDance,Earthquake|Adamant|,252,,,4,252|F||||,,,,,Normal\n|\n|teamsize|p1|6\n|teamsize|p2|6\n|start\n|switch|p1a: Lokix|Lokix, M|100/100\n|switch|p2a: Darkrai|Darkrai|100/100\n|turn|1\n|\n|switch|p2a: Great Tusk|Great Tusk|100/100\n|move|p1a: Lokix|U-turn|p2a: Great Tusk\n|-resisted|p2a: Great Tusk\n|-damage|p2a: Great Tusk|61/100\n|-damage|p1a: Lokix|84/100|[from] item: Rocky Helmet|[of] p2a: Great Tusk\n|\n|switch|p1a: Tornadus|Tornadus-Therian, M|100/100|[from] U-turn\n|\n|upkeep\n|turn|2\n|\n|-end|p2a: Great Tusk|Protosynthesis|[silent]\n|switch|p2a: Hatterene|Hatterene, F|100/100\n|move|p1a: Tornadus|Nasty Plot|p1a: Tornadus\n|-boost|p1a: Tornadus|spa|2\n|\n|upkeep\n|turn|3\n|\n|move|p1a: Tornadus|Bleakwind Storm|p2a: Hatterene|[miss]\n|-miss|p1a: Tornadus|p2a: Hatterene\n|move|p2a: Hatterene|Nuzzle|p1a: Tornadus\n|-supereffective|p1a: Tornadus\n|-damage|p1a: Tornadus|90/100\n|-status|p1a: Tornadus|par\n|\n|upkeep\n|turn|4\n|\n|cant|p1a: Tornadus|par\n|move|p2a: Hatterene|Draining Kiss|p1a: Tornadus\n|-damage|p1a: Tornadus|53/100 par\n|\n|upkeep\n|turn|5\n|\n|cant|p1a: Tornadus|par\n|move|p2a: Hatterene|Draining Kiss|p1a: Tornadus\n|-damage|p1a: Tornadus|13/100 par\n|\n|upkeep\n|turn|6\n|\n|move|p1a: Tornadus|Bleakwind Storm|p2a: Hatterene\n|-damage|p2a: Hatterene|11/100\n|-damage|p1a: Tornadus|4/100 par|[from] item: Life Orb\n|move|p2a: Hatterene|Draining Kiss|p1a: Tornadus\n|-damage|p1a: Tornadus|0 fnt\n|-heal|p2a: Hatterene|13/100|[from] drain|[of] p1a: Tornadus\n|faint|p1a: Tornadus\n|\n|upkeep\n|\n|switch|p1a: Lokix|Lokix, M|84/100\n|turn|7\n|\n|switch|p2a: Great Tusk|Great Tusk|61/100\n|move|p1a: Lokix|U-turn|p2a: Great Tusk\n|-resisted|p2a: Great Tusk\n|-damage|p2a: Great Tusk|22/100\n|-damage|p1a: Lokix|68/100|[from] item: Rocky Helmet|[of] p2a: Great Tusk\n|\n|switch|p1a: Garganacl|Garganacl, M|100/100|[from] U-turn\n|\n|upkeep\n|turn|8\n|\n|-terastallize|p1a: Garganacl|Water\n|move|p2a: Great Tusk|Stealth Rock|p1a: Garganacl\n|-sidestart|p1: You|move: Stealth Rock\n|move|p1a: Garganacl|Salt Cure|p2a: Great Tusk\n|-resisted|p2a: Great Tusk\n|-damage|p2a: Great Tusk|19/100\n|-start|p2a: Great Tusk|Salt Cure\n|\n|-damage|p2a: Great Tusk|7/100|[from] Salt Cure\n|upkeep\n|turn|9\n|\n|-end|p2a: Great Tusk|Protosynthesis|[silent]\n|switch|p2a: Gholdengo|Gholdengo|100/100\n|move|p1a: Garganacl|Stealth Rock|p2a: Gholdengo\n|-sidestart|p2: Opponent|move: Stealth Rock\n|\n|upkeep\n|turn|10\n|\n|move|p1a: Garganacl|Protect|p1a: Garganacl\n|-singleturn|p1a: Garganacl|Protect\n|move|p2a: Gholdengo|Nasty Plot|p2a: Gholdengo\n|-boost|p2a: Gholdengo|spa|2\n|\n|upkeep\n|turn|11\n|\n|move|p2a: Gholdengo|Nasty Plot|p2a: Gholdengo\n|-boost|p2a: Gholdengo|spa|2\n|move|p1a: Garganacl|Salt Cure|p2a: Gholdengo\n|-resisted|p2a: Gholdengo\n|-damage|p2a: Gholdengo|96/100\n|\n|upkeep\n|turn|12\n|\n|switch|p1a: Weezing|Weezing-Galar, M|100/100\n|-ability|p1a: Weezing|Neutralizing Gas\n|-damage|p1a: Weezing|88/100|[from] Stealth Rock\n|move|p2a: Gholdengo|Shadow Ball|p1a: Weezing\n|-damage|p1a: Weezing|0 fnt\n|faint|p1a: Weezing\n|-end|p1a: Weezing|ability: Neutralizing Gas\n|\n|upkeep\n|\n|switch|p1a: Lokix|Lokix, M|68/100\n|-damage|p1a: Lokix|43/100|[from] Stealth Rock\n|turn|13\n|\n|switch|p2a: Great Tusk|Great Tusk|7/100\n|-damage|p2a: Great Tusk|4/100|[from] Stealth Rock\n|move|p1a: Lokix|Knock Off|p2a: Great Tusk\n|-resisted|p2a: Great Tusk\n|-damage|p2a: Great Tusk|0 fnt\n|-damage|p1a: Lokix|26/100|[from] item: Rocky Helmet|[of] p2a: Great Tusk\n|-enditem|p2a: Great Tusk|Rocky Helmet|[from] move: Knock Off|[of] p1a: Lokix\n|faint|p2a: Great Tusk\n|-end|p2a: Great Tusk|Protosynthesis|[silent]\n|\n|upkeep\n|\n|switch|p2a: Ogerpon|Ogerpon-Wellspring, F|100/100\n|-damage|p2a: Ogerpon|88/100|[from] Stealth Rock\n|turn|14\n|\n|switch|p1a: Garganacl|Garganacl, M, tera:Water|100/100\n|-damage|p1a: Garganacl|88/100|[from] Stealth Rock\n|move|p2a: Ogerpon|Ivy Cudgel|p1a: Garganacl|[anim] Ivy Cudgel Water\n|-resisted|p1a: Garganacl\n|-crit|p1a: Garganacl\n|-damage|p1a: Garganacl|56/100\n|\n|-heal|p1a: Garganacl|63/100|[from] item: Leftovers\n|upkeep\n|turn|15\n|\n|move|p2a: Ogerpon|U-turn|p1a: Garganacl\n|-damage|p1a: Garganacl|45/100\n|\n|switch|p2a: Gholdengo|Gholdengo|96/100|[from] U-turn\n|-damage|p2a: Gholdengo|90/100|[from] Stealth Rock\n|move|p1a: Garganacl|Recover|p1a: Garganacl\n|-heal|p1a: Garganacl|95/100\n|\n|-heal|p1a: Garganacl|100/100|[from] item: Leftovers\n|upkeep\n|turn|16\n|\n|switch|p1a: Iron Treads|Iron Treads|100/100\n|-damage|p1a: Iron Treads|97/100|[from] Stealth Rock\n|move|p2a: Gholdengo|Shadow Ball|p1a: Iron Treads\n|-damage|p1a: Iron Treads|54/100\n|\n|-heal|p1a: Iron Treads|60/100|[from] item: Leftovers\n|upkeep\n|turn|17\n|\n|switch|p2a: Ogerpon|Ogerpon-Wellspring, F|88/100\n|-damage|p2a: Ogerpon|76/100|[from] Stealth Rock\n|move|p1a: Iron Treads|Rapid Spin|p2a: Ogerpon\n|-damage|p2a: Ogerpon|51/100\n|-boost|p1a: Iron Treads|spe|1\n|-sideend|p1: You|Stealth Rock|[from] move: Rapid Spin|[of] p1a: Iron Treads\n|\n|-heal|p1a: Iron Treads|66/100|[from] item: Leftovers\n|upkeep\n|turn|18\n|\n|-end|p1a: Iron Treads|Quark Drive|[silent]\n|switch|p1a: Garganacl|Garganacl, M, tera:Water|100/100\n|move|p2a: Ogerpon|Knock Off|p1a: Garganacl\n|-damage|p1a: Garganacl|73/100\n|-enditem|p1a: Garganacl|Leftovers|[from] move: Knock Off|[of] p2a: Ogerpon\n|\n|upkeep\n|turn|19\n|\n|switch|p1a: Alomomola|Alomomola, F|100/100\n|move|p2a: Ogerpon|U-turn|p1a: Alomomola\n|-damage|p1a: Alomomola|84/100\n|-damage|p2a: Ogerpon|34/100|[from] item: Rocky Helmet|[of] p1a: Alomomola\n|\n|switch|p2a: Hatterene|Hatterene, F|13/100|[from] U-turn\n|-damage|p2a: Hatterene|1/100|[from] Stealth Rock\n|\n|upkeep\n|turn|20\n|\n|move|p1a: Alomomola|Flip Turn|p2a: Hatterene\n|-crit|p2a: Hatterene\n|-damage|p2a: Hatterene|0 fnt\n|faint|p2a: Hatterene\n|\n|switch|p1a: Lokix|Lokix, M|26/100|[from] Flip Turn\n|\n|upkeep\n|\n|switch|p2a: Gholdengo|Gholdengo|90/100\n|-damage|p2a: Gholdengo|84/100|[from] Stealth Rock\n|turn|21\n|\n|-terastallize|p2a: Gholdengo|Water\n|move|p1a: Lokix|U-turn|p2a: Gholdengo\n|-damage|p2a: Gholdengo|50/100\n|\n|switch|p1a: Iron Treads|Iron Treads|66/100|[from] U-turn\n|move|p2a: Gholdengo|Shadow Ball|p1a: Iron Treads\n|-damage|p1a: Iron Treads|24/100\n|\n|-heal|p1a: Iron Treads|30/100|[from] item: Leftovers\n|upkeep\n|turn|22\n|\n|move|p1a: Iron Treads|Earthquake|p2a: Gholdengo\n|-damage|p2a: Gholdengo|16/100\n|move|p2a: Gholdengo|Recover|p2a: Gholdengo\n|-heal|p2a: Gholdengo|67/100\n|\n|-heal|p1a: Iron Treads|36/100|[from] item: Leftovers\n|upkeep\n|turn|23\n|\n|switch|p2a: Darkrai|Darkrai|100/100\n|-damage|p2a: Darkrai|88/100|[from] Stealth Rock\n|move|p1a: Iron Treads|Earthquake|p2a: Darkrai\n|-damage|p2a: Darkrai|24/100\n|\n|-heal|p1a: Iron Treads|42/100|[from] item: Leftovers\n|upkeep\n|turn|24\n|\n|-end|p1a: Iron Treads|Quark Drive|[silent]\n|switch|p1a: Alomomola|Alomomola, F|100/100\n|move|p2a: Darkrai|Dark Pulse|p1a: Alomomola\n|-damage|p1a: Alomomola|56/100\n|\n|upkeep\n|turn|25\n|\n|switch|p2a: Ogerpon|Ogerpon-Wellspring, F|34/100\n|-damage|p2a: Ogerpon|22/100|[from] Stealth Rock\n|move|p1a: Alomomola|Flip Turn|p2a: Ogerpon\n|-heal|p2a: Ogerpon|47/100|[from] ability: Water Absorb|[of] p1a: Alomomola\n|\n|upkeep\n|turn|26\n|\n|move|p2a: Ogerpon|Spikes|p1a: Alomomola\n|-sidestart|p1: You|Spikes\n|move|p1a: Alomomola|Wish|p1a: Alomomola\n|\n|upkeep\n|turn|27\n|\n|switch|p1a: Garganacl|Garganacl, M, tera:Water|73/100\n|-damage|p1a: Garganacl|61/100|[from] Spikes\n|move|p2a: Ogerpon|U-turn|p1a: Garganacl\n|-damage|p1a: Garganacl|44/100\n|\n|switch|p2a: Gholdengo|Gholdengo, tera:Water|67/100|[from] U-turn\n|-damage|p2a: Gholdengo|54/100|[from] Stealth Rock\n|\n|-heal|p1a: Garganacl|100/100|[from] move: Wish|[wisher] Alomomola\n|upkeep\n|turn|28\n|\n|switch|p1a: Lokix|Lokix, M|26/100\n|-damage|p1a: Lokix|14/100|[from] Spikes\n|move|p2a: Gholdengo|Recover|p2a: Gholdengo\n|-heal|p2a: Gholdengo|100/100\n|\n|upkeep\n|turn|29\n|\n|switch|p2a: Dragonite|Dragonite, F|100/100\n|-damage|p2a: Dragonite|76/100|[from] Stealth Rock\n|move|p1a: Lokix|Knock Off|p2a: Dragonite\n|-damage|p2a: Dragonite|0 fnt\n|-enditem|p2a: Dragonite|Silk Scarf|[from] move: Knock Off|[of] p1a: Lokix\n|faint|p2a: Dragonite\n|\n|upkeep\n|\n|switch|p2a: Darkrai|Darkrai|24/100\n|-damage|p2a: Darkrai|12/100|[from] Stealth Rock\n|turn|30\n|\n|switch|p1a: Garganacl|Garganacl, M, tera:Water|100/100\n|-damage|p1a: Garganacl|88/100|[from] Spikes\n|move|p2a: Darkrai|Dark Pulse|p1a: Garganacl\n|-damage|p1a: Garganacl|55/100\n|\n|upkeep\n|turn|31\n|\n|switch|p2a: Gholdengo|Gholdengo, tera:Water|100/100\n|-damage|p2a: Gholdengo|88/100|[from] Stealth Rock\n|move|p1a: Garganacl|Recover|p1a: Garganacl\n|-heal|p1a: Garganacl|100/100\n|\n|upkeep\n|turn|32\n|\n|switch|p1a: Alomomola|Alomomola, F|90/100\n|-damage|p1a: Alomomola|77/100|[from] Spikes\n|move|p2a: Gholdengo|Nasty Plot|p2a: Gholdengo\n|-boost|p2a: Gholdengo|spa|2\n|\n|upkeep\n|turn|33\n|\n|move|p2a: Gholdengo|Shadow Ball|p1a: Alomomola\n|-damage|p1a: Alomomola|14/100\n|move|p1a: Alomomola|Flip Turn|p2a: Gholdengo\n|-resisted|p2a: Gholdengo\n|-damage|p2a: Gholdengo|82/100\n|\n|switch|p1a: Iron Treads|Iron Treads|42/100|[from] Flip Turn\n|-damage|p1a: Iron Treads|30/100|[from] Spikes\n|\n|-heal|p1a: Iron Treads|36/100|[from] item: Leftovers\n|upkeep\n|turn|34\n|\n|move|p1a: Iron Treads|Rapid Spin|p2a: Gholdengo\n|-damage|p2a: Gholdengo|70/100\n|-boost|p1a: Iron Treads|spe|1\n|-sideend|p1: You|Spikes|[from] move: Rapid Spin|[of] p1a: Iron Treads\n|move|p2a: Gholdengo|Shadow Ball|p1a: Iron Treads\n|-damage|p1a: Iron Treads|0 fnt\n|faint|p1a: Iron Treads\n|-end|p1a: Iron Treads|Quark Drive|[silent]\n|\n|upkeep\n|\n|switch|p1a: Lokix|Lokix, M|14/100\n|turn|35\n|\n|switch|p1a: Garganacl|Garganacl, M, tera:Water|100/100\n|switch|p2a: Darkrai|Darkrai|12/100\n|-damage|p2a: Darkrai|0 fnt|[from] Stealth Rock\n|faint|p2a: Darkrai\n|\n|upkeep\n|\n|switch|p2a: Ogerpon|Ogerpon-Wellspring, F|47/100\n|-damage|p2a: Ogerpon|35/100|[from] Stealth Rock\n|turn|36\n|\n|move|p2a: Ogerpon|Spikes|p1a: Garganacl\n|-sidestart|p1: You|Spikes\n|move|p1a: Garganacl|Salt Cure|p2a: Ogerpon\n|-damage|p2a: Ogerpon|17/100\n|-start|p2a: Ogerpon|Salt Cure\n|\n|-damage|p2a: Ogerpon|0 fnt|[from] Salt Cure\n|faint|p2a: Ogerpon\n|upkeep\n|\n|switch|p2a: Gholdengo|Gholdengo, tera:Water|70/100\n|-damage|p2a: Gholdengo|57/100|[from] Stealth Rock\n|turn|37\n|\n|switch|p1a: Alomomola|Alomomola, F|48/100\n|-damage|p1a: Alomomola|35/100|[from] Spikes\n|move|p2a: Gholdengo|Nasty Plot|p2a: Gholdengo\n|-boost|p2a: Gholdengo|spa|2\n|\n|upkeep\n|turn|38\n|\n|move|p2a: Gholdengo|Recover|p2a: Gholdengo\n|-heal|p2a: Gholdengo|100/100\n|move|p1a: Alomomola|Flip Turn|p2a: Gholdengo\n|-resisted|p2a: Gholdengo\n|-damage|p2a: Gholdengo|95/100\n|\n|switch|p1a: Lokix|Lokix, M|14/100|[from] Flip Turn\n|-damage|p1a: Lokix|2/100|[from] Spikes\n|\n|upkeep\n|turn|39\n|\n|move|p1a: Lokix|Knock Off|p2a: Gholdengo\n|-damage|p2a: Gholdengo|47/100\n|-enditem|p2a: Gholdengo|Covert Cloak|[from] move: Knock Off|[of] p1a: Lokix\n|move|p2a: Gholdengo|Shadow Ball|p1a: Lokix\n|-resisted|p1a: Lokix\n|-damage|p1a: Lokix|0 fnt\n|faint|p1a: Lokix\n|\n|upkeep\n|\n|switch|p1a: Garganacl|Garganacl, M, tera:Water|100/100\n|-damage|p1a: Garganacl|88/100|[from] Spikes\n|turn|40\n|\n|move|p2a: Gholdengo|Nasty Plot|p2a: Gholdengo\n|-boost|p2a: Gholdengo|spa|2\n|move|p1a: Garganacl|Salt Cure|p2a: Gholdengo\n|-damage|p2a: Gholdengo|38/100\n|-start|p2a: Gholdengo|Salt Cure\n|\n|-damage|p2a: Gholdengo|13/100|[from] Salt Cure\n|upkeep\n|turn|41\n|\n|move|p2a: Gholdengo|Recover|p2a: Gholdengo\n|-heal|p2a: Gholdengo|63/100\n|move|p1a: Garganacl|Salt Cure|p2a: Gholdengo\n|-damage|p2a: Gholdengo|53/100\n|\n|-damage|p2a: Gholdengo|28/100|[from] Salt Cure\n|upkeep\n|turn|42\n|\n|move|p2a: Gholdengo|Recover|p2a: Gholdengo\n|-heal|p2a: Gholdengo|78/100\n|move|p1a: Garganacl|Salt Cure|p2a: Gholdengo\n|-crit|p2a: Gholdengo\n|-damage|p2a: Gholdengo|63/100\n|\n|-damage|p2a: Gholdengo|38/100|[from] Salt Cure\n|upkeep\n|turn|43\n|\n|move|p2a: Gholdengo|Nasty Plot|p2a: Gholdengo\n|-boost|p2a: Gholdengo|spa|2\n|move|p1a: Garganacl|Salt Cure|p2a: Gholdengo\n|-damage|p2a: Gholdengo|27/100\n|\n|-damage|p2a: Gholdengo|2/100|[from] Salt Cure\n|upkeep\n|turn|44\n|\n|move|p2a: Gholdengo|Recover|p2a: Gholdengo\n|-heal|p2a: Gholdengo|52/100\n|move|p1a: Garganacl|Salt Cure|p2a: Gholdengo\n|-damage|p2a: Gholdengo|42/100\n|\n|-damage|p2a: Gholdengo|17/100|[from] Salt Cure\n|upkeep\n|turn|45"
+      },
+      "sets": [
+        [
+          {
+            "name": "Alomomola",
+            "species": "Alomomola",
+            "item": "Rocky Helmet",
+            "ability": "Regenerator",
+            "moves": [
+              "Wish",
+              "Scald",
+              "Flip Turn",
+              "Protect"
+            ],
+            "nature": "Relaxed",
+            "evs": {
+              "hp": 252,
+              "atk": 0,
+              "def": 252,
+              "spa": 0,
+              "spd": 4,
+              "spe": 0
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 0
+            },
+            "level": 100,
+            "teraType": "Ghost",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Wish",
+                "Scald",
+                "Flip Turn",
+                "Protect"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "F"
+          },
+          {
+            "name": "Garganacl",
+            "species": "Garganacl",
+            "item": "Leftovers",
+            "ability": "Purifying Salt",
+            "moves": [
+              "Salt Cure",
+              "Stealth Rock",
+              "Protect",
+              "Recover"
+            ],
+            "nature": "Careful",
+            "evs": {
+              "hp": 252,
+              "atk": 0,
+              "def": 52,
+              "spa": 0,
+              "spd": 204,
+              "spe": 0
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Water",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Salt Cure",
+                "Stealth Rock",
+                "Protect",
+                "Recover"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "M"
+          },
+          {
+            "name": "Iron Treads",
+            "species": "Iron Treads",
+            "item": "Leftovers",
+            "ability": "Quark Drive",
+            "moves": [
+              "Knock Off",
+              "Stealth Rock",
+              "Earthquake",
+              "Rapid Spin"
+            ],
+            "nature": "Jolly",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 0,
+              "spa": 0,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Ghost",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Knock Off",
+                "Stealth Rock",
+                "Earthquake",
+                "Rapid Spin"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Lokix",
+            "species": "Lokix",
+            "item": "Choice Band",
+            "ability": "Tinted Lens",
+            "moves": [
+              "First Impression",
+              "U-turn",
+              "Knock Off",
+              "Leech Life"
+            ],
+            "nature": "Adamant",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 4,
+              "spa": 0,
+              "spd": 0,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Bug",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "First Impression",
+                "U-turn",
+                "Knock Off",
+                "Leech Life"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "M"
+          },
+          {
+            "name": "Tornadus-Therian",
+            "species": "Tornadus-Therian",
+            "item": "Life Orb",
+            "ability": "Regenerator",
+            "moves": [
+              "Heat Wave",
+              "Grass Knot",
+              "Bleakwind Storm",
+              "Nasty Plot"
+            ],
+            "nature": "Timid",
+            "evs": {
+              "hp": 0,
+              "atk": 0,
+              "def": 0,
+              "spa": 252,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 0,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Flying",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Heat Wave",
+                "Grass Knot",
+                "Bleakwind Storm",
+                "Nasty Plot"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "M"
+          },
+          {
+            "name": "Weezing-Galar",
+            "species": "Weezing-Galar",
+            "item": "Eject Button",
+            "ability": "Neutralizing Gas",
+            "moves": [
+              "Defog",
+              "Will-O-Wisp",
+              "Sludge Bomb",
+              "Pain Split"
+            ],
+            "nature": "Bold",
+            "evs": {
+              "hp": 248,
+              "atk": 0,
+              "def": 252,
+              "spa": 0,
+              "spd": 8,
+              "spe": 0
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 0,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Water",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Defog",
+                "Will-O-Wisp",
+                "Sludge Bomb",
+                "Pain Split"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "M"
+          }
+        ],
+        [
+          {
+            "name": "Hatterene",
+            "species": "Hatterene",
+            "item": "Rocky Helmet",
+            "ability": "Magic Bounce",
+            "moves": [
+              "Psychic Noise",
+              "Draining Kiss",
+              "Pain Split",
+              "Nuzzle"
+            ],
+            "nature": "Bold",
+            "evs": {
+              "hp": 252,
+              "atk": 0,
+              "def": 204,
+              "spa": 0,
+              "spd": 0,
+              "spe": 52
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Flying",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Psychic Noise",
+                "Draining Kiss",
+                "Pain Split",
+                "Nuzzle"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "F"
+          },
+          {
+            "name": "Great Tusk",
+            "species": "Great Tusk",
+            "item": "Rocky Helmet",
+            "ability": "Protosynthesis",
+            "moves": [
+              "Stealth Rock",
+              "Ice Spinner",
+              "Headlong Rush",
+              "Rapid Spin"
+            ],
+            "nature": "Jolly",
+            "evs": {
+              "hp": 252,
+              "atk": 4,
+              "def": 0,
+              "spa": 0,
+              "spd": 0,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Steel",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Stealth Rock",
+                "Ice Spinner",
+                "Headlong Rush",
+                "Rapid Spin"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Darkrai",
+            "species": "Darkrai",
+            "item": "Choice Specs",
+            "ability": "Bad Dreams",
+            "moves": [
+              "Dark Pulse",
+              "Trick",
+              "Focus Blast",
+              "Ice Beam"
+            ],
+            "nature": "Timid",
+            "evs": {
+              "hp": 0,
+              "atk": 0,
+              "def": 4,
+              "spa": 252,
+              "spd": 0,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Dark",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Dark Pulse",
+                "Trick",
+                "Focus Blast",
+                "Ice Beam"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Gholdengo",
+            "species": "Gholdengo",
+            "item": "Covert Cloak",
+            "ability": "Good as Gold",
+            "moves": [
+              "Recover",
+              "Shadow Ball",
+              "Make It Rain",
+              "Nasty Plot"
+            ],
+            "nature": "Modest",
+            "evs": {
+              "hp": 0,
+              "atk": 0,
+              "def": 0,
+              "spa": 252,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 0,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Water",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Recover",
+                "Shadow Ball",
+                "Make It Rain",
+                "Nasty Plot"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Ogerpon-Wellspring",
+            "species": "Ogerpon-Wellspring",
+            "item": "Wellspring Mask",
+            "ability": "Water Absorb",
+            "moves": [
+              "Ivy Cudgel",
+              "U-turn",
+              "Spikes",
+              "Knock Off"
+            ],
+            "nature": "Jolly",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 0,
+              "spa": 0,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Water",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Ivy Cudgel",
+                "U-turn",
+                "Spikes",
+                "Knock Off"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "F"
+          },
+          {
+            "name": "Dragonite",
+            "species": "Dragonite",
+            "item": "Silk Scarf",
+            "ability": "Multiscale",
+            "moves": [
+              "Extreme Speed",
+              "Roost",
+              "Dragon Dance",
+              "Earthquake"
+            ],
+            "nature": "Adamant",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 0,
+              "spa": 0,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Normal",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Extreme Speed",
+                "Roost",
+                "Dragon Dance",
+                "Earthquake"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            },
+            "gender": "F"
+          }
+        ]
+      ],
+      "actions": [
+        {
+          "act": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "label": "Recover",
+          "winPct": 99.5,
+          "minWinPct": 99.5,
+          "policyPct": 14.9,
+          "oppAct": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "line": [
+            {
+              "turn": 45,
+              "requestState": "move",
+              "myAct": {
+                "kind": "move",
+                "id": "recover",
+                "name": "Recover",
+                "tera": false
+              },
+              "oppAct": {
+                "kind": "move",
+                "id": "recover",
+                "name": "Recover",
+                "tera": false
+              },
+              "seed": [
+                40782,
+                11,
+                33,
+                44
+              ],
+              "forced": []
+            },
+            {
+              "turn": 46,
+              "requestState": "move",
+              "myAct": {
+                "kind": "move",
+                "id": "protect",
+                "name": "Protect",
+                "tera": false
+              },
+              "oppAct": {
+                "kind": "move",
+                "id": "recover",
+                "name": "Recover",
+                "tera": false
+              },
+              "seed": [
+                40813,
+                28,
+                33,
+                44
+              ],
+              "forced": [],
+              "actions": [
+                {
+                  "act": {
+                    "kind": "move",
+                    "id": "protect",
+                    "name": "Protect",
+                    "tera": false
+                  },
+                  "label": "Protect",
+                  "winPct": 99.5
+                },
+                {
+                  "act": {
+                    "kind": "move",
+                    "id": "saltcure",
+                    "name": "Salt Cure",
+                    "tera": false
+                  },
+                  "label": "Salt Cure",
+                  "winPct": 85.8
+                }
+              ]
+            },
+            {
+              "turn": 47,
+              "requestState": "move",
+              "myAct": {
+                "kind": "move",
+                "id": "protect",
+                "name": "Protect",
+                "tera": false
+              },
+              "oppAct": {
+                "kind": "move",
+                "id": "shadowball",
+                "name": "Shadow Ball",
+                "tera": false
+              },
+              "seed": [
+                40844,
+                45,
+                33,
+                44
+              ],
+              "forced": [
+                {
+                  "key": "ch:stall",
+                  "value": false
+                },
+                {
+                  "key": "acc:Shadow Ball",
+                  "value": true
+                },
+                {
+                  "key": "crit:Shadow Ball",
+                  "value": false
+                },
+                {
+                  "key": "roll:Shadow Ball",
+                  "value": 0
+                },
+                {
+                  "key": "sec:Shadow Ball:0",
+                  "value": false
+                }
+              ],
+              "actions": [
+                {
+                  "act": {
+                    "kind": "move",
+                    "id": "protect",
+                    "name": "Protect",
+                    "tera": false
+                  },
+                  "label": "Protect",
+                  "winPct": 99.8
+                },
+                {
+                  "act": {
+                    "kind": "move",
+                    "id": "recover",
+                    "name": "Recover",
+                    "tera": false
+                  },
+                  "label": "Recover",
+                  "winPct": 86.8
+                }
+              ]
+            }
+          ],
+          "isBest": true
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "saltcure",
+            "name": "Salt Cure",
+            "tera": false
+          },
+          "label": "Salt Cure",
+          "winPct": 85.8,
+          "minWinPct": 85.8,
+          "policyPct": 85.1,
+          "oppAct": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "line": [
+            {
+              "turn": 45,
+              "requestState": "move",
+              "myAct": {
+                "kind": "move",
+                "id": "saltcure",
+                "name": "Salt Cure",
+                "tera": false
+              },
+              "oppAct": {
+                "kind": "move",
+                "id": "recover",
+                "name": "Recover",
+                "tera": false
+              },
+              "seed": [
+                11,
+                22,
+                33,
+                44
+              ],
+              "forced": []
+            }
+          ],
+          "isTrap": true
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "protect",
+            "name": "Protect",
+            "tera": false
+          },
+          "label": "Protect",
+          "winPct": 38,
+          "minWinPct": 38,
+          "policyPct": 0,
+          "oppAct": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "line": [
+            {
+              "turn": 45,
+              "requestState": "move",
+              "myAct": {
+                "kind": "move",
+                "id": "protect",
+                "name": "Protect",
+                "tera": false
+              },
+              "oppAct": {
+                "kind": "move",
+                "id": "recover",
+                "name": "Recover",
+                "tera": false
+              },
+              "seed": [
+                11,
+                22,
+                33,
+                44
+              ],
+              "forced": []
+            }
+          ]
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "stealthrock",
+            "name": "Stealth Rock",
+            "tera": false
+          },
+          "label": "Stealth Rock",
+          "winPct": 36.3,
+          "minWinPct": 36.3,
+          "policyPct": 0,
+          "oppAct": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "line": [
+            {
+              "turn": 45,
+              "requestState": "move",
+              "myAct": {
+                "kind": "move",
+                "id": "stealthrock",
+                "name": "Stealth Rock",
+                "tera": false
+              },
+              "oppAct": {
+                "kind": "move",
+                "id": "recover",
+                "name": "Recover",
+                "tera": false
+              },
+              "seed": [
+                11,
+                22,
+                33,
+                44
+              ],
+              "forced": []
+            }
+          ]
+        }
+      ],
+      "pv": [
+        {
+          "turn": 45,
+          "requestState": "move",
+          "myAct": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "oppAct": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "seed": [
+            40782,
+            11,
+            33,
+            44
+          ],
+          "forced": []
+        },
+        {
+          "turn": 46,
+          "requestState": "move",
+          "myAct": {
+            "kind": "move",
+            "id": "protect",
+            "name": "Protect",
+            "tera": false
+          },
+          "oppAct": {
+            "kind": "move",
+            "id": "recover",
+            "name": "Recover",
+            "tera": false
+          },
+          "seed": [
+            40813,
+            28,
+            33,
+            44
+          ],
+          "forced": [],
+          "actions": [
+            {
+              "act": {
+                "kind": "move",
+                "id": "protect",
+                "name": "Protect",
+                "tera": false
+              },
+              "label": "Protect",
+              "winPct": 99.5
+            },
+            {
+              "act": {
+                "kind": "move",
+                "id": "saltcure",
+                "name": "Salt Cure",
+                "tera": false
+              },
+              "label": "Salt Cure",
+              "winPct": 85.8
+            }
+          ]
+        },
+        {
+          "turn": 47,
+          "requestState": "move",
+          "myAct": {
+            "kind": "move",
+            "id": "protect",
+            "name": "Protect",
+            "tera": false
+          },
+          "oppAct": {
+            "kind": "move",
+            "id": "shadowball",
+            "name": "Shadow Ball",
+            "tera": false
+          },
+          "seed": [
+            40844,
+            45,
+            33,
+            44
+          ],
+          "forced": [
+            {
+              "key": "ch:stall",
+              "value": false
+            },
+            {
+              "key": "acc:Shadow Ball",
+              "value": true
+            },
+            {
+              "key": "crit:Shadow Ball",
+              "value": false
+            },
+            {
+              "key": "roll:Shadow Ball",
+              "value": 0
+            },
+            {
+              "key": "sec:Shadow Ball:0",
+              "value": false
+            }
+          ],
+          "actions": [
+            {
+              "act": {
+                "kind": "move",
+                "id": "protect",
+                "name": "Protect",
+                "tera": false
+              },
+              "label": "Protect",
+              "winPct": 99.8
+            },
+            {
+              "act": {
+                "kind": "move",
+                "id": "recover",
+                "name": "Recover",
+                "tera": false
+              },
+              "label": "Recover",
+              "winPct": 86.8
+            }
+          ]
+        }
+      ],
+      "followUp": [
+        {
+          "turn": 48,
+          "requestState": "move",
+          "myAct": {
+            "kind": "move",
+            "id": "protect",
+            "name": "Protect",
+            "tera": false
+          },
+          "oppAct": {
+            "kind": "move",
+            "id": "nastyplot",
+            "name": "Nasty Plot",
+            "tera": false
+          },
+          "seed": [
+            40875,
+            62,
+            33,
+            44
+          ],
+          "forced": [],
+          "actions": [
+            {
+              "act": {
+                "kind": "move",
+                "id": "protect",
+                "name": "Protect",
+                "tera": false
+              },
+              "label": "Protect",
+              "winPct": 99.6
+            }
+          ]
+        },
+        {
+          "turn": 49,
+          "requestState": "move",
+          "myAct": {
+            "kind": "switch",
+            "species": "Alomomola",
+            "name": "Alomomola"
+          },
+          "oppAct": {
+            "kind": "move",
+            "id": "makeitrain",
+            "name": "Make It Rain",
+            "tera": false
+          },
+          "seed": [
+            40906,
+            79,
+            33,
+            44
+          ],
+          "forced": [
+            {
+              "key": "acc:Make It Rain",
+              "value": true
+            },
+            {
+              "key": "crit:Make It Rain",
+              "value": false
+            },
+            {
+              "key": "roll:Make It Rain",
+              "value": 7
+            },
+            {
+              "key": "int::0-100",
+              "value": 49
+            }
+          ],
+          "actions": [
+            {
+              "act": {
+                "kind": "switch",
+                "species": "Alomomola",
+                "name": "Alomomola"
+              },
+              "label": "Switch \u2192 Alomomola",
+              "winPct": 100
+            }
+          ]
+        }
+      ],
+      "sourceKind": "strict_human_blunder",
+      "assumedMeta": {
+        "hasAssumptions": true,
+        "assumedFields": [
+          {
+            "side": "own",
+            "species": "Alomomola",
+            "fields": [
+              "moves"
+            ],
+            "assumedItem": "Rocky Helmet"
+          },
+          {
+            "side": "own",
+            "species": "Garganacl",
+            "fields": [
+              "ability"
+            ],
+            "assumedItem": "Leftovers"
+          }
+        ],
+        "altCompletionsCheck": {
+          "ok": true,
+          "checked": 2,
+          "passed": 2,
+          "results": [
+            {
+              "idx": 0,
+              "ok": true,
+              "bestAct": "Recover",
+              "bestPmin": 0.9988783301158302,
+              "changed": {
+                "side": "own",
+                "species": "Garganacl",
+                "item": "Leftovers",
+                "teraType": "Water",
+                "moves": [
+                  "Salt Cure",
+                  "Recover",
+                  "Stealth Rock",
+                  "Protect"
+                ]
+              }
+            },
+            {
+              "idx": 1,
+              "ok": true,
+              "bestAct": "Recover",
+              "bestPmin": 0.9901291293532339,
+              "changed": {
+                "side": "own",
+                "species": "Alomomola",
+                "item": "Rocky Helmet",
+                "teraType": "Ghost",
+                "moves": [
+                  "Flip Turn",
+                  "Wish",
+                  "Protect",
+                  "Tickle"
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "humanAct": {
+        "kind": "move",
+        "id": "saltcure",
+        "name": "Salt Cure",
+        "tera": false
+      },
+      "humanActLabel": "Salt Cure",
+      "elo": 1901,
+      "oppElo": 1851
+    },
+    {
+      "id": "A_g30344_t20_p1",
+      "mode": "ots_forced_win",
+      "difficulty": "Easy",
+      "title": "Iron Valiant vs Gholdengo (1v1)",
+      "prompt": "",
+      "side": "p1",
+      "puzzleTurn": 20,
+      "hideFoeSets": false,
+      "replay": {
+        "id": "A_g30344_t20_p1",
+        "format": "[Gen 9] OU",
+        "formatid": "gen9ou",
+        "players": [
+          "You",
+          "Opponent"
+        ],
+        "log": "|t:|1796283419\n|gametype|singles\n|player|p1|P1||\n|player|p2|P2||\n|gen|9\n|tier|[Gen 9] OU\n|rule|HP Percentage Mod: HP is shown in percentages\n|rule|Endless Battle Clause: Forcing endless battles is banned\n|rule|Species Clause: Limit one of each Pok\u00e9mon\n|rule|OHKO Clause: OHKO moves are banned\n|rule|Evasion Items Clause: Evasion items are banned\n|rule|Evasion Moves Clause: Evasion moves are banned\n|rule|Evasion Abilities Clause: Evasion abilities are banned\n|rule|Sleep Moves Clause: Sleep-inducing moves are banned\n|clearpoke\n|poke|p1|Dragonite, F|\n|poke|p1|Iron Hands|\n|poke|p1|Ceruledge, F|\n|poke|p1|Iron Valiant|\n|poke|p1|Deoxys-Speed|\n|poke|p1|Glimmora, F|\n|poke|p2|Landorus-Therian, M|\n|poke|p2|Ogerpon-Wellspring, F|\n|poke|p2|Samurott-Hisui, M|\n|poke|p2|Gholdengo|\n|poke|p2|Glimmora, F|\n|poke|p2|Dragapult, F|\n|showteam|p1|Dragonite||LoadedDice|Multiscale|DragonDance,Outrage,Earthquake,Roost|Adamant|,252,,,4,252|F||||,,,,,Fire]Iron Hands||BoosterEnergy|QuarkDrive|CloseCombat,SwordsDance,ThunderPunch,IcePunch|Adamant|,252,,,172,84|N||||,,,,,Fire]Ceruledge||AirBalloon|WeakArmor|ShadowSneak,BitterBlade,SwordsDance,Poltergeist|Adamant|80,252,,,,176|F||||,,,,,Ghost]Iron Valiant||BoosterEnergy|QuarkDrive|CalmMind,Moonblast,ShadowBall,Encore|Timid|,,,252,4,252|N||||,,,,,Electric]Deoxys-Speed||LightClay|Pressure|LightScreen,Reflect,Teleport,Taunt|Timid|248,,8,,,252|N|,0,,,,|||,,,,,Ghost]Glimmora||RedCard|ToxicDebris|StealthRock,Spikes,MortalSpin,EarthPower|Calm|252,,136,,120,|F||||,,,,,Ghost\n|showteam|p2|Landorus-Therian||RockyHelmet|Intimidate|StealthRock,EarthPower,Uturn,Taunt|Timid|248,,8,,,252|M||||,,,,,Ground]Ogerpon-Wellspring||WellspringMask|WaterAbsorb|IvyCudgel,Encore,PowerWhip,KnockOff|Jolly|,252,4,,,252|F||||,,,,,Water]Samurott-Hisui||FocusSash|Sharpness|CeaselessEdge,Encore,SuckerPunch,RazorShell|Adamant|,252,,,4,252|M||||,,,,,Poison]Gholdengo||ChoiceScarf|GoodasGold|ShadowBall,MakeItRain,Trick,NastyPlot|Timid|,,,252,4,252|N||||,,,,,Ghost]Glimmora||PowerHerb|ToxicDebris|EarthPower,MeteorBeam,MortalSpin,Spikes|Modest|,,,252,4,252|F||||,,,,,Ghost]Dragapult||ChoiceBand|ClearBody|WillOWisp,DragonDarts,Uturn,PhantomForce|Jolly|,252,4,,,252|F||||,,,,,Dragon\n|teampreview\n|\n|t:|1796283419\n|teamsize|p1|6\n|teamsize|p2|6\n|start\n|switch|p1a: Iron Hands|Iron Hands|449/449\n|switch|p2a: Samurott|Samurott-Hisui, M|321/321\n|-enditem|p1a: Iron Hands|Booster Energy\n|-activate|p1a: Iron Hands|ability: Quark Drive|[fromitem]\n|-start|p1a: Iron Hands|quarkdriveatk\n|turn|1\n|\n|t:|1796283419\n|move|p2a: Samurott|Ceaseless Edge|p1a: Iron Hands\n|-resisted|p1a: Iron Hands\n|-damage|p1a: Iron Hands|377/449\n|-sidestart|p1: P1|Spikes\n|move|p1a: Iron Hands|Ice Punch|p2a: Samurott\n|-resisted|p2a: Samurott\n|-damage|p2a: Samurott|240/321\n|\n|upkeep\n|turn|2\n|\n|t:|1796283419\n|move|p2a: Samurott|Encore|p1a: Iron Hands\n|-start|p1a: Iron Hands|Encore\n|move|p1a: Iron Hands|Ice Punch|p2a: Samurott\n|-resisted|p2a: Samurott\n|-damage|p2a: Samurott|158/321\n|\n|upkeep\n|turn|3\n|\n|t:|1796283419\n|move|p2a: Samurott|Razor Shell|p1a: Iron Hands\n|-damage|p1a: Iron Hands|185/449\n|move|p1a: Iron Hands|Ice Punch|p2a: Samurott\n|-resisted|p2a: Samurott\n|-damage|p2a: Samurott|77/321\n|\n|upkeep\n|turn|4\n|\n|t:|1796283419\n|move|p2a: Samurott|Ceaseless Edge|p1a: Iron Hands\n|-resisted|p1a: Iron Hands\n|-damage|p1a: Iron Hands|104/449\n|-sidestart|p1: P1|Spikes\n|move|p1a: Iron Hands|Ice Punch|p2a: Samurott\n|-resisted|p2a: Samurott\n|-damage|p2a: Samurott|0 fnt\n|faint|p2a: Samurott\n|\n|-end|p1a: Iron Hands|Encore\n|upkeep\n|\n|t:|1796283419\n|switch|p2a: Ogerpon|Ogerpon-Wellspring, F|301/301\n|turn|5\n|\n|t:|1796283419\n|move|p2a: Ogerpon|Ivy Cudgel|p1a: Iron Hands|[anim] Ivy Cudgel Water\n|-crit|p1a: Iron Hands\n|-damage|p1a: Iron Hands|0 fnt\n|faint|p1a: Iron Hands\n|-end|p1a: Iron Hands|Quark Drive|[silent]\n|\n|upkeep\n|\n|t:|1796283419\n|switch|p1a: Dragonite|Dragonite, F|323/323\n|turn|6\n|\n|t:|1796283419\n|move|p2a: Ogerpon|Knock Off|p1a: Dragonite\n|-damage|p1a: Dragonite|259/323\n|-enditem|p1a: Dragonite|Loaded Dice|[from] move: Knock Off|[of] p2a: Ogerpon\n|move|p1a: Dragonite|Dragon Dance|p1a: Dragonite\n|-boost|p1a: Dragonite|atk|1\n|-boost|p1a: Dragonite|spe|1\n|\n|upkeep\n|turn|7\n|\n|t:|1796283419\n|move|p1a: Dragonite|Outrage|p2a: Ogerpon\n|-damage|p2a: Ogerpon|0 fnt\n|faint|p2a: Ogerpon\n|\n|upkeep\n|\n|t:|1796283419\n|switch|p2a: Dragapult|Dragapult, F|317/317\n|turn|8\n|\n|t:|1796283419\n|move|p2a: Dragapult|Dragon Darts|p1a: Dragonite\n|-supereffective|p1a: Dragonite\n|-damage|p1a: Dragonite|0 fnt\n|faint|p1a: Dragonite\n|\n|upkeep\n|\n|t:|1796283419\n|switch|p1a: Glimmora|Glimmora, F|370/370\n|-damage|p1a: Glimmora|309/370|[from] Spikes\n|turn|9\n|\n|t:|1796283419\n|move|p2a: Dragapult|Dragon Darts|p1a: Glimmora\n|-damage|p1a: Glimmora|194/370\n|-activate|p1a: Glimmora|ability: Toxic Debris\n|-sidestart|p2: P2|move: Toxic Spikes\n|-anim|p2a: Dragapult|Dragon Darts|p1a: Glimmora\n|-damage|p1a: Glimmora|74/370\n|-activate|p1a: Glimmora|ability: Toxic Debris\n|-sidestart|p2: P2|move: Toxic Spikes\n|-enditem|p1a: Glimmora|Red Card|[of] p2a: Dragapult\n|drag|p2a: Glimmora|Glimmora, F|307/307\n|-sideend|p2: P2|move: Toxic Spikes|[of] p2a: Glimmora\n|move|p1a: Glimmora|Stealth Rock|p2a: Glimmora\n|-sidestart|p2: P2|move: Stealth Rock\n|\n|upkeep\n|turn|10\n|\n|t:|1796283419\n|move|p2a: Glimmora|Earth Power|p1a: Glimmora\n|-supereffective|p1a: Glimmora\n|-damage|p1a: Glimmora|0 fnt\n|faint|p1a: Glimmora\n|\n|upkeep\n|\n|t:|1796283419\n|switch|p1a: Deoxys|Deoxys-Speed|303/303\n|-damage|p1a: Deoxys|253/303|[from] Spikes\n|-ability|p1a: Deoxys|Pressure\n|turn|11\n|\n|t:|1796283419\n|move|p1a: Deoxys|Light Screen|p1a: Deoxys\n|-sidestart|p1: P1|move: Light Screen\n|move|p2a: Glimmora|Meteor Beam||[still]\n|-prepare|p2a: Glimmora|Meteor Beam\n|-boost|p2a: Glimmora|spa|1\n|-enditem|p2a: Glimmora|Power Herb\n|-anim|p2a: Glimmora|Meteor Beam|p1a: Deoxys\n|-damage|p1a: Deoxys|77/303\n|\n|upkeep\n|turn|12\n|\n|t:|1796283419\n|-terastallize|p2a: Glimmora|Ghost\n|move|p1a: Deoxys|Reflect|p1a: Deoxys\n|-sidestart|p1: P1|Reflect\n|move|p2a: Glimmora|Mortal Spin|p1a: Deoxys\n|-damage|p1a: Deoxys|66/303\n|-status|p1a: Deoxys|psn\n|-sideend|p2: P2|Stealth Rock|[from] move: Mortal Spin|[of] p2a: Glimmora\n|\n|-damage|p1a: Deoxys|29/303 psn|[from] psn\n|upkeep\n|turn|13\n|\n|t:|1796283419\n|move|p1a: Deoxys|Taunt|p2a: Glimmora\n|-start|p2a: Glimmora|move: Taunt\n|cant|p2a: Glimmora|move: Taunt|Spikes\n|\n|-damage|p1a: Deoxys|0 fnt|[from] psn\n|faint|p1a: Deoxys\n|upkeep\n|\n|t:|1796283419\n|switch|p1a: Ceruledge|Ceruledge, F|311/311\n|-item|p1a: Ceruledge|Air Balloon\n|turn|14\n|\n|t:|1796283419\n|move|p2a: Glimmora|Mortal Spin|p1a: Ceruledge\n|-resisted|p1a: Ceruledge\n|-damage|p1a: Ceruledge|306/311\n|-status|p1a: Ceruledge|psn\n|-ability|p1a: Ceruledge|Weak Armor|boost\n|-unboost|p1a: Ceruledge|def|1\n|-boost|p1a: Ceruledge|spe|2\n|-enditem|p1a: Ceruledge|Air Balloon\n|move|p1a: Ceruledge|Swords Dance|p1a: Ceruledge\n|-boost|p1a: Ceruledge|atk|2\n|\n|-damage|p1a: Ceruledge|268/311 psn|[from] psn\n|upkeep\n|turn|15\n|\n|t:|1796283419\n|move|p1a: Ceruledge|Shadow Sneak|p2a: Glimmora\n|-supereffective|p2a: Glimmora\n|-damage|p2a: Glimmora|0 fnt\n|-activate|p2a: Glimmora|ability: Toxic Debris\n|-sidestart|p1: P1|move: Toxic Spikes\n|faint|p2a: Glimmora\n|\n|-damage|p1a: Ceruledge|230/311 psn|[from] psn\n|upkeep\n|\n|t:|1796283419\n|switch|p2a: Landorus|Landorus-Therian, M|381/381\n|-ability|p2a: Landorus|Intimidate|boost\n|-unboost|p1a: Ceruledge|atk|1\n|turn|16\n|\n|t:|1796283419\n|move|p1a: Ceruledge|Shadow Sneak|p2a: Landorus\n|-damage|p2a: Landorus|252/381\n|-damage|p1a: Ceruledge|179/311 psn|[from] item: Rocky Helmet|[of] p2a: Landorus\n|move|p2a: Landorus|Earth Power|p1a: Ceruledge\n|-supereffective|p1a: Ceruledge\n|-damage|p1a: Ceruledge|65/311 psn\n|\n|-damage|p1a: Ceruledge|27/311 psn|[from] psn\n|upkeep\n|turn|17\n|\n|t:|1796283419\n|switch|p2a: Dragapult|Dragapult, F|317/317\n|move|p1a: Ceruledge|Poltergeist|p2a: Dragapult\n|-activate|p2a: Dragapult|move: Poltergeist|Choice Band\n|-supereffective|p2a: Dragapult\n|-damage|p2a: Dragapult|0 fnt\n|faint|p2a: Dragapult\n|\n|-damage|p1a: Ceruledge|0 fnt|[from] psn\n|faint|p1a: Ceruledge\n|upkeep\n|\n|t:|1796283419\n|switch|p2a: Gholdengo|Gholdengo|315/315\n|switch|p1a: Iron Valiant|Iron Valiant|289/289\n|-damage|p1a: Iron Valiant|241/289|[from] Spikes\n|-status|p1a: Iron Valiant|psn\n|-enditem|p1a: Iron Valiant|Booster Energy\n|-activate|p1a: Iron Valiant|ability: Quark Drive|[fromitem]\n|-start|p1a: Iron Valiant|quarkdrivespe\n|turn|18\n|\n|t:|1796283419\n|switch|p2a: Landorus|Landorus-Therian, M|252/381\n|-ability|p2a: Landorus|Intimidate|boost\n|-unboost|p1a: Iron Valiant|atk|1\n|move|p1a: Iron Valiant|Calm Mind|p1a: Iron Valiant\n|-boost|p1a: Iron Valiant|spa|1\n|-boost|p1a: Iron Valiant|spd|1\n|\n|-damage|p1a: Iron Valiant|205/289 psn|[from] psn\n|-sideend|p1: P1|move: Light Screen\n|upkeep\n|turn|19\n|\n|t:|1796283419\n|move|p1a: Iron Valiant|Moonblast|p2a: Landorus\n|-damage|p2a: Landorus|0 fnt\n|faint|p2a: Landorus\n|\n|-damage|p1a: Iron Valiant|169/289 psn|[from] psn\n|-sideend|p1: P1|Reflect\n|upkeep\n|\n|t:|1796283419\n|switch|p2a: Gholdengo|Gholdengo|315/315\n|turn|20"
+      },
+      "sets": [
+        [
+          {
+            "name": "Dragonite",
+            "species": "Dragonite",
+            "item": "Loaded Dice",
+            "ability": "Multiscale",
+            "moves": [
+              "Dragon Dance",
+              "Outrage",
+              "Earthquake",
+              "Roost"
+            ],
+            "nature": "Adamant",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 0,
+              "spa": 0,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Fire",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Dragon Dance",
+                "Outrage",
+                "Earthquake",
+                "Roost"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Iron Hands",
+            "species": "Iron Hands",
+            "item": "Booster Energy",
+            "ability": "Quark Drive",
+            "moves": [
+              "Close Combat",
+              "Swords Dance",
+              "Thunder Punch",
+              "Ice Punch"
+            ],
+            "nature": "Adamant",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 0,
+              "spa": 0,
+              "spd": 172,
+              "spe": 84
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "gender": "N",
+            "teraType": "Fire",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Close Combat",
+                "Swords Dance",
+                "Thunder Punch",
+                "Ice Punch"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Ceruledge",
+            "species": "Ceruledge",
+            "item": "Air Balloon",
+            "ability": "Weak Armor",
+            "moves": [
+              "Shadow Sneak",
+              "Bitter Blade",
+              "Swords Dance",
+              "Poltergeist"
+            ],
+            "nature": "Adamant",
+            "evs": {
+              "hp": 80,
+              "atk": 252,
+              "def": 0,
+              "spa": 0,
+              "spd": 0,
+              "spe": 176
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Ghost",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Shadow Sneak",
+                "Bitter Blade",
+                "Swords Dance",
+                "Poltergeist"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Iron Valiant",
+            "species": "Iron Valiant",
+            "item": "Booster Energy",
+            "ability": "Quark Drive",
+            "moves": [
+              "Calm Mind",
+              "Moonblast",
+              "Shadow Ball",
+              "Encore"
+            ],
+            "nature": "Timid",
+            "evs": {
+              "hp": 0,
+              "atk": 0,
+              "def": 0,
+              "spa": 252,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "gender": "N",
+            "teraType": "Electric",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Calm Mind",
+                "Moonblast",
+                "Shadow Ball",
+                "Encore"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Deoxys",
+            "species": "Deoxys-Speed",
+            "item": "Light Clay",
+            "ability": "Pressure",
+            "moves": [
+              "Light Screen",
+              "Reflect",
+              "Teleport",
+              "Taunt"
+            ],
+            "nature": "Timid",
+            "evs": {
+              "hp": 248,
+              "atk": 0,
+              "def": 8,
+              "spa": 0,
+              "spd": 0,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 0,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "gender": "N",
+            "teraType": "Ghost",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Light Screen",
+                "Reflect",
+                "Teleport",
+                "Taunt"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Glimmora",
+            "species": "Glimmora",
+            "item": "Red Card",
+            "ability": "Toxic Debris",
+            "moves": [
+              "Stealth Rock",
+              "Spikes",
+              "Mortal Spin",
+              "Earth Power"
+            ],
+            "nature": "Calm",
+            "evs": {
+              "hp": 252,
+              "atk": 0,
+              "def": 136,
+              "spa": 0,
+              "spd": 120,
+              "spe": 0
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Ghost",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Stealth Rock",
+                "Spikes",
+                "Mortal Spin",
+                "Earth Power"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          }
+        ],
+        [
+          {
+            "name": "Landorus",
+            "species": "Landorus-Therian",
+            "item": "Rocky Helmet",
+            "ability": "Intimidate",
+            "moves": [
+              "Stealth Rock",
+              "Earth Power",
+              "U-turn",
+              "Taunt"
+            ],
+            "nature": "Timid",
+            "evs": {
+              "hp": 248,
+              "atk": 0,
+              "def": 8,
+              "spa": 0,
+              "spd": 0,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "gender": "M",
+            "teraType": "Ground",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Stealth Rock",
+                "Earth Power",
+                "U-turn",
+                "Taunt"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Ogerpon",
+            "species": "Ogerpon-Wellspring",
+            "item": "Wellspring Mask",
+            "ability": "Water Absorb",
+            "moves": [
+              "Ivy Cudgel",
+              "Encore",
+              "Power Whip",
+              "Knock Off"
+            ],
+            "nature": "Jolly",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 4,
+              "spa": 0,
+              "spd": 0,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "gender": "F",
+            "teraType": "Water",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Ivy Cudgel",
+                "Encore",
+                "Power Whip",
+                "Knock Off"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Samurott",
+            "species": "Samurott-Hisui",
+            "item": "Focus Sash",
+            "ability": "Sharpness",
+            "moves": [
+              "Ceaseless Edge",
+              "Encore",
+              "Sucker Punch",
+              "Razor Shell"
+            ],
+            "nature": "Adamant",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 0,
+              "spa": 0,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Poison",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Ceaseless Edge",
+                "Encore",
+                "Sucker Punch",
+                "Razor Shell"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Gholdengo",
+            "species": "Gholdengo",
+            "item": "Choice Scarf",
+            "ability": "Good as Gold",
+            "moves": [
+              "Shadow Ball",
+              "Make It Rain",
+              "Trick",
+              "Nasty Plot"
+            ],
+            "nature": "Timid",
+            "evs": {
+              "hp": 0,
+              "atk": 0,
+              "def": 0,
+              "spa": 252,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "gender": "N",
+            "teraType": "Ghost",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Shadow Ball",
+                "Make It Rain",
+                "Trick",
+                "Nasty Plot"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Glimmora",
+            "species": "Glimmora",
+            "item": "Power Herb",
+            "ability": "Toxic Debris",
+            "moves": [
+              "Earth Power",
+              "Meteor Beam",
+              "Mortal Spin",
+              "Spikes"
+            ],
+            "nature": "Modest",
+            "evs": {
+              "hp": 0,
+              "atk": 0,
+              "def": 0,
+              "spa": 252,
+              "spd": 4,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Ghost",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Earth Power",
+                "Meteor Beam",
+                "Mortal Spin",
+                "Spikes"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          },
+          {
+            "name": "Dragapult",
+            "species": "Dragapult",
+            "item": "Choice Band",
+            "ability": "Clear Body",
+            "moves": [
+              "Will-O-Wisp",
+              "Dragon Darts",
+              "U-turn",
+              "Phantom Force"
+            ],
+            "nature": "Jolly",
+            "evs": {
+              "hp": 0,
+              "atk": 252,
+              "def": 4,
+              "spa": 0,
+              "spd": 0,
+              "spe": 252
+            },
+            "ivs": {
+              "hp": 31,
+              "atk": 31,
+              "def": 31,
+              "spa": 31,
+              "spd": 31,
+              "spe": 31
+            },
+            "level": 100,
+            "teraType": "Dragon",
+            "pasted": true,
+            "fixed": {
+              "moves": [
+                "Will-O-Wisp",
+                "Dragon Darts",
+                "U-turn",
+                "Phantom Force"
+              ],
+              "item": true,
+              "ability": true,
+              "tera": true
+            }
+          }
+        ]
+      ],
+      "actions": [
+        {
+          "act": {
+            "kind": "move",
+            "id": "calmmind",
+            "name": "Calm Mind",
+            "tera": true,
+            "gimmick": "terastallize"
+          },
+          "label": "Calm Mind + Tera",
+          "winPct": 95.6,
+          "minWinPct": 95.6,
+          "policyPct": 0,
+          "isBest": true,
+          "oppAct": {
+            "kind": "move",
+            "id": "shadowball",
+            "name": "Shadow Ball",
+            "tera": false
+          }
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "moonblast",
+            "name": "Moonblast",
+            "tera": true,
+            "gimmick": "terastallize"
+          },
+          "label": "Moonblast + Tera",
+          "winPct": 24.9,
+          "minWinPct": 24.9,
+          "policyPct": 0,
+          "isTrap": true,
+          "oppAct": {
+            "kind": "move",
+            "id": "shadowball",
+            "name": "Shadow Ball",
+            "tera": false
+          }
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "shadowball",
+            "name": "Shadow Ball",
+            "tera": true,
+            "gimmick": "terastallize"
+          },
+          "label": "Shadow Ball + Tera",
+          "winPct": 0.9,
+          "minWinPct": 0.9,
+          "policyPct": 0,
+          "oppAct": {
+            "kind": "move",
+            "id": "shadowball",
+            "name": "Shadow Ball",
+            "tera": false
+          }
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "shadowball",
+            "name": "Shadow Ball",
+            "tera": false
+          },
+          "label": "Shadow Ball",
+          "winPct": 0,
+          "minWinPct": 0,
+          "policyPct": 0,
+          "oppAct": {
+            "kind": "move",
+            "id": "makeitrain",
+            "name": "Make It Rain",
+            "tera": false
+          }
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "moonblast",
+            "name": "Moonblast",
+            "tera": false
+          },
+          "label": "Moonblast",
+          "winPct": 0,
+          "minWinPct": 0,
+          "policyPct": 0,
+          "oppAct": {
+            "kind": "move",
+            "id": "makeitrain",
+            "name": "Make It Rain",
+            "tera": false
+          }
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "calmmind",
+            "name": "Calm Mind",
+            "tera": false
+          },
+          "label": "Calm Mind",
+          "winPct": 0,
+          "minWinPct": 0,
+          "policyPct": 100,
+          "oppAct": {
+            "kind": "move",
+            "id": "makeitrain",
+            "name": "Make It Rain",
+            "tera": false
+          }
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "encore",
+            "name": "Encore",
+            "tera": true,
+            "gimmick": "terastallize"
+          },
+          "label": "Encore + Tera",
+          "winPct": 0,
+          "minWinPct": 0,
+          "policyPct": 0,
+          "oppAct": {
+            "kind": "move",
+            "id": "shadowball",
+            "name": "Shadow Ball",
+            "tera": false
+          }
+        },
+        {
+          "act": {
+            "kind": "move",
+            "id": "encore",
+            "name": "Encore",
+            "tera": false
+          },
+          "label": "Encore",
+          "winPct": 0,
+          "minWinPct": 0,
+          "policyPct": 0,
+          "oppAct": {
+            "kind": "move",
+            "id": "makeitrain",
+            "name": "Make It Rain",
+            "tera": false
+          }
+        }
+      ],
+      "pv": [],
+      "explanation": ""
+    }
+  ]
+}

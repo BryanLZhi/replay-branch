@@ -88,7 +88,7 @@ export function showPosition(animate) {
     if (isReplayPos(S.cur)) {
       if (S.psMode !== 'main') { newBattle(S.rep.lines); S.psMode = 'main'; }
       const t = replayTurn(S.cur);
-      if (t === 0) S.psb.reset(); else S.psb.seekTurn(t > S.rep.lastTurn ? Infinity : t);
+      if (t === 0) S.psb.reset(); else { S.psb.seekTurn(t > S.rep.lastTurn ? Infinity : t); S.psb.pause(); }
     } else {
       const path = pathTo(S.cur);
       const from = replayTurn(S.study.nodes[path[0]].parent);

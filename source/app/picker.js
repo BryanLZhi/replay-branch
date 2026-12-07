@@ -148,14 +148,16 @@ export function renderPicker(pos) {
     (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : '') + menuHTML(pos);
   restoreFocus(el, keep);
 
-  for (const b of el.querySelectorAll('[data-slot]')) b.onclick = e => { e.stopPropagation(); openMenu(pos, +b.dataset.slot, +(b.dataset.place || 0)); };
+  for (const b of el.querySelectorAll('[data-slot]')) b.onclick = e => { e.stopPropagation(); openMenu(pos, +b.dataset.slot, +(b.dataset.place || 0), e.detail === 0); };
   $id('btnPlayTurn').onclick = () => { if (playable) playTurn(pos); };
   $id('btnEdit').onclick = () => { closeMenu(); openEditor(pos); };
   wireMenu(pos);
 }
 
-// The keyboard focus across a redraw of the bar: the same control, or into a menu that opened (or went on to its targets)
-// its first choice. (Once a menu closes the focus leaves the bar, so Enter plays the turn.)
+let lastOpenByKeyboard = false;
+
+// The keyboard focus across a redraw of the bar: the same control, or into a menu that opened via keyboard (or went on to its targets)
+// its first choice. On pointer/touch open, stay on the slot button so Showdown's focus-triggered tooltip doesn't immediately pop on move #1.
 function focusKey(el) {
   const a = document.activeElement;
   if (!a || !el.contains(a)) return null;
@@ -164,17 +166,22 @@ function focusKey(el) {
     : attr ? `.rb-menu [${attr}="${a.getAttribute(attr)}"]` : '';
 }
 function restoreFocus(el, keep) {
+  const fromKb = lastOpenByKeyboard;
+  lastOpenByKeyboard = false;
   if (keep === null) return;
   const menu = el.querySelector('.rb-menu'), same = keep && el.querySelector(keep);
-  const to = menu ? (same && menu.contains(same) ? same : menu.querySelector('[data-pick]:not(:disabled), [data-target]:not(:disabled)'))
-    : same && !same.closest('.rb-menu') ? same : null;
+  const to = menu
+    ? (same && menu.contains(same) ? same : (fromKb ? menu.querySelector('[data-pick]:not(:disabled), [data-target]:not(:disabled)') : same))
+    : (same && !same.closest('.rb-menu') ? same : null);
   to?.focus();
+  if (typeof BattleTooltips !== 'undefined') BattleTooltips.hideTooltip();
 }
 
 // A slot clicked while the replay plays: stop at the start of this turn, then open it.
-function openMenu(pos, si, place) {
+function openMenu(pos, si, place, byKeyboard = false) {
   const key = keyOf(si, place);
   S.aim = null;
+  lastOpenByKeyboard = !!byKeyboard;
   if (isPlaying()) {
     S.psb.pause();
     S.menu = key;

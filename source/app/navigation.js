@@ -37,7 +37,7 @@ function renderNow() {
     S.err = e.message || String(e);
     pos = {kind: 'replay', t: isReplayPos(S.cur) ? replayTurn(S.cur) : 0};
   }
-  renderPuzzlePanel(); renderPicker(pos); renderDice(pos); renderNote(pos); renderStudyPanel();
+  renderPuzzlePanel(pos); renderPicker(pos); renderDice(pos); renderNote(pos); renderStudyPanel();
 }
 
 // Go to a position. animate: play a line's last step instead of jumping to its end; force: show it even if it is current.

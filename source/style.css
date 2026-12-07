@@ -421,12 +421,15 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 .rb-pz-tabs { flex-wrap: wrap; margin-bottom: 4px; }
 .rb-pz-desc { margin: 0 0 6px; }
 .rb-pz-list { max-height: 280px; overflow-y: auto; }
-.rb-pz-tags { display: inline-flex; align-items: center; gap: 4px; flex: none; }
-.rb-pz-diff, .rb-pz-st, .rb-pz-tag { display: inline-block; font-size: 7.5pt; line-height: 15px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--rb-line); background: var(--rb-panel2); color: var(--rb-fg); white-space: nowrap; }
-.rb-pz-diff.d-easy, .rb-pz-st.ok, .rb-pz-tag.best { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); }
-.rb-pz-diff.d-medium { border-color: var(--rb-curline); background: var(--rb-cur); color: var(--rb-fg); }
-.rb-pz-diff.d-hard, .rb-pz-st.rev { border-color: var(--rb-selline); background: var(--rb-sel); color: var(--rb-fg); }
-.rb-pz-diff.d-master, .rb-pz-tag.trap { border-color: var(--rb-bad); color: var(--rb-bad); background: var(--rb-panel); }
+.rb-pz-tags { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; flex: none; justify-content: flex-end; }
+.rb-pz-badge, .rb-pz-st, .rb-pz-tag { display: inline-block; font-size: 7.5pt; line-height: 15px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--rb-line); background: var(--rb-panel2); color: var(--rb-fg); white-space: nowrap; }
+.rb-pz-badge.tier.t-clean, .rb-pz-st.ok, .rb-pz-tag.best { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); }
+.rb-pz-badge.tier.t-lock { border-color: var(--rb-curline); background: var(--rb-cur); color: var(--rb-fg); }
+.rb-pz-badge.tier.t-save, .rb-pz-st.rev { border-color: var(--rb-selline); background: var(--rb-sel); color: var(--rb-fg); }
+.rb-pz-badge.tour { border-color: var(--rb-selline); background: var(--rb-sel); color: var(--rb-fg); font-weight: bold; }
+.rb-pz-badge.elo { border-color: var(--rb-curline); background: var(--rb-panel2); color: var(--rb-fg); font-variant-numeric: tabular-nums; }
+.rb-pz-badge.followup { border-color: var(--rb-curline); background: var(--rb-cur); color: var(--rb-fg); font-weight: bold; }
+.rb-pz-tag.trap { border-color: var(--rb-bad); color: var(--rb-bad); background: var(--rb-panel); }
 .rb-pz-tag.mine { border-color: var(--rb-curline); background: var(--rb-cur); }
 .rb-pzbar { flex-wrap: wrap; }
 .rb-pzbar .rb-pz-pos { font-size: 9pt; white-space: nowrap; }
@@ -436,17 +439,45 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 .rb-pz-head h2 { margin: 0; font-size: 10pt; }
 .rb-pz-title.best { color: var(--rb-branch); font-weight: bold; }
 .rb-pz-title.rev { color: var(--rb-muted); font-weight: bold; }
-.rb-pz-btns { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-.rb-pz-fb { margin-top: 6px; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--rb-line); background: var(--rb-panel2); font-size: 9pt; }
+.rb-pz-btns { display: inline-flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+.rb-pz-fb { margin-top: 6px; padding: 5px 8px; border-radius: 4px; border: 1px solid var(--rb-line); background: var(--rb-panel2); font-size: 9pt; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.rb-pz-fbmsg { flex: 1 1 180px; min-width: 0; }
 .rb-pz-fb.best { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); }
-.rb-pz-fb.good { border-color: var(--rb-selline); background: var(--rb-sel); }
+.rb-pz-fb.good { border-color: var(--rb-selline); background: var(--rb-sel); color: var(--rb-fg); }
 .rb-pz-fb.bad { border-color: var(--rb-bad); color: var(--rb-bad); }
+.rb-pz-pb { margin-top: 6px; padding: 4px 8px; border-radius: 4px; border: 1px solid var(--rb-curline); background: var(--rb-panel2); font-size: 8.5pt; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; }
+.rb-pz-pbtxt { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.rb-pz-human { margin: 6px 0 0; padding: 4px 8px; border-left: 3px solid var(--rb-selline); border-radius: 3px; background: var(--rb-panel2); font-size: 8.5pt; color: var(--rb-fg); }
 .rb-pz-exp { margin: 6px 0 0; font-size: 9pt; }
+/* compact OTS Speed + Item/Ability/Tera strip (mobile-safe flex-wrap) */
+.rb-ots { display: flex; flex-direction: column; gap: 4px; margin: 0 0 8px; padding: 6px 7px; border: 1px solid var(--rb-line); border-radius: 5px; background: var(--rb-panel2); font-size: 8pt; max-width: 100%; box-sizing: border-box; }
+.rb-pz-head + .rb-ots, .rb-pz-pb + .rb-ots { margin-top: 6px; margin-bottom: 2px; }
+.rb-ots-row { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+.rb-ots-who { flex: none; min-width: 28px; font-size: 7.5pt; font-weight: bold; text-transform: uppercase; letter-spacing: .02em; padding-top: 3px; color: var(--rb-muted); }
+.rb-ots-who.you { color: var(--rb-branch); }
+.rb-ots-who.foe { color: var(--rb-bad); }
+.rb-ots-mons { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; min-width: 0; }
+.rb-ots-mon { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 5px; padding: 2px 6px; border: 1px solid var(--rb-line); border-radius: 4px; background: var(--rb-panel); max-width: 100%; box-sizing: border-box; line-height: 1.3; }
+.rb-ots-mon.active { border-color: var(--rb-curline); background: color-mix(in srgb, var(--rb-cur) 38%, var(--rb-panel)); }
+.rb-ots-sp { font-weight: bold; white-space: nowrap; }
+.rb-ots-mon:not(.active) .rb-ots-sp { font-weight: 600; }
+.rb-ots-spe { font-variant-numeric: tabular-nums; font-weight: bold; padding: 0 4px; border-radius: 3px; background: var(--rb-panel2); border: 1px solid var(--rb-line); white-space: nowrap; }
+.rb-ots-spe.up { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); }
+.rb-ots-spe.dn { border-color: var(--rb-bad); color: var(--rb-bad); }
+.rb-ots-item { color: var(--rb-fg); white-space: nowrap; }
+.rb-ots-item.none { color: var(--rb-muted); font-style: italic; }
+.rb-ots-abil { color: var(--rb-muted); white-space: nowrap; }
+.rb-ots-tera { display: inline-block; font-size: 7pt; line-height: 13px; padding: 0 4px; border-radius: 3px; white-space: nowrap; border: 1px solid var(--rb-line); }
+.rb-ots-tera.active { background: var(--t, #68a090); border-color: color-mix(in srgb, var(--t, #68a090) 70%, #000); color: #fff; font-weight: bold; text-shadow: 0 1px 0 #0006; }
+.rb-ots-tera.avail { background: color-mix(in srgb, var(--t, #68a090) 20%, var(--rb-panel)); border-color: color-mix(in srgb, var(--t, #68a090) 65%, var(--rb-line)); color: var(--rb-fg); }
+.rb-ots-tera.spent { opacity: .55; text-decoration: line-through; background: var(--rb-panel2); color: var(--rb-muted); }
 .rb-pz-tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 8.5pt; }
 .rb-pz-tbl th, .rb-pz-tbl td { border-bottom: 1px solid var(--rb-line); padding: 3px 6px; text-align: left; }
 .rb-pz-tbl th { background: var(--rb-panel2); color: var(--rb-muted); font-weight: normal; }
 .rb-pz-tbl th.num, .rb-pz-tbl td.num { text-align: right; white-space: nowrap; }
 .rb-pz-tbl tr.best td { background: var(--rb-branchbg); }
+.rb-pz-more { margin-top: 4px; text-align: right; }
+.rb-pz-more .rb-linkbtn { font-size: 8.5pt; color: var(--rb-curline); opacity: .9; }
 .rb-pz-sub { margin-top: 8px; }
 .rb-pz-sub h3 { margin: 0 0 4px; font-size: 9pt; color: var(--rb-muted); font-weight: bold; }
 .rb-pz-mc { margin: 0; font-size: 9pt; }
@@ -454,3 +485,18 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 .rb-pz-sets li { margin: 2px 0; }
 .rb-pz-unlock { margin: 8px 0 0; }
 .rb-pz-locked { margin: 0 0 12px; padding: 6px 8px; border: 1px dashed var(--rb-line); border-radius: 4px; background: var(--rb-panel2); font-size: 8.5pt; }
+#pickSec { position: relative; z-index: 40; }
+@media (max-width: 700px) {
+  #viewer { margin: 4px 0; padding: 6px 0; border-left: 0; border-right: 0; border-radius: 0; }
+  .rb-pzbar { gap: 4px; padding: 4px 6px; margin: 0 4px 6px; }
+  .rb-pzbar .rb-pz-bartabs button:disabled, .rb-pzbar .rb-pz-upload { display: none; }
+  .rb-pzbar #pzBack { margin-left: auto; }
+  .rb-pzsec { padding: 8px; }
+  .rb-ots { padding: 5px 6px; }
+  .rb-ots-row { flex-direction: column; gap: 3px; }
+  .rb-ots-who { padding-top: 0; }
+}
+@media (max-width: 560px) {
+  .rb-pz-tbl .rb-pz-opt { display: none; }
+  .rb-pz-tbl th, .rb-pz-tbl td { padding: 4px; font-size: 8.5pt; }
+}

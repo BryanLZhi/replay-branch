@@ -10,8 +10,122 @@ export const PUZZLE_MODES = [
 export const MODE_IDS = new Set(PUZZLE_MODES.map(m => m.id));
 export const DIFFICULTIES = ['Easy', 'Medium', 'Hard', 'Master'];
 
+const PLUS_SPE_NATURES = new Set(['timid', 'hasty', 'jolly', 'naive']);
+const MINUS_SPE_NATURES = new Set(['brave', 'relaxed', 'quiet', 'sassy']);
+const HALF_SPE_ITEMS = new Set([
+  'ironball', 'machobrace', 'powerbracer', 'powerbelt',
+  'powerlens', 'powerband', 'poweranklet', 'powerweight',
+]);
+const LOCK_IN_TIERS = new Set(['lock it in', 'best line', 'clean win', 'crit-proof']);
+
 export const toID = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
 const nameOf = ident => String(ident || '').replace(/^p\d[a-d]?: /, '');
+
+// Compute effective Speed for OTS strip display (works for both active and bench mons,
+// since @pkmn/sim getStat('spe') does not apply Choice Scarf or Paralysis on bench mons).
+export function computeEffectiveSpeed({
+  baseSpe = 0,
+  storedSpe = null,
+  ev = 0,
+  iv = 31,
+  level = 100,
+  nature = '',
+  boost = 0,
+  item = '',
+  ability = '',
+  status = '',
+  protoQuarkSpe = false,
+  tailwind = false,
+  weather = '',
+  terrain = '',
+  unburdenActive = false,
+} = {}) {
+  let rawSpe;
+  if (typeof storedSpe === 'number' && Number.isFinite(storedSpe) && storedSpe > 0) {
+    rawSpe = Math.floor(storedSpe);
+  } else {
+    const base = Math.max(1, Number(baseSpe) || 0);
+    const evNum = Math.max(0, Math.min(252, Number(ev) || 0));
+    const ivRaw = (iv !== null && iv !== '' && Number.isFinite(Number(iv))) ? Number(iv) : 31;
+    const ivNum = Math.max(0, Math.min(31, ivRaw));
+    const lvl = Math.max(1, Math.min(100, Number(level) || 100));
+    rawSpe = Math.floor(((2 * base + ivNum + Math.floor(evNum / 4)) * lvl) / 100) + 5;
+    const natId = toID(nature);
+    if (PLUS_SPE_NATURES.has(natId)) rawSpe = Math.floor(rawSpe * 1.1);
+    else if (MINUS_SPE_NATURES.has(natId)) rawSpe = Math.floor(rawSpe * 0.9);
+  }
+
+  const stage = Math.max(-6, Math.min(6, Math.trunc(Number(boost) || 0)));
+  let effSpe = rawSpe;
+  if (stage > 0) effSpe = Math.floor((effSpe * (2 + stage)) / 2);
+  else if (stage < 0) effSpe = Math.floor((effSpe * 2) / (2 - stage));
+
+  const tags = [];
+  if (stage !== 0) tags.push((stage > 0 ? '+' : '') + stage);
+
+  const itemId = toID(item);
+  const abilId = toID(ability);
+  const statusId = toID(status);
+  const weatherId = toID(weather);
+  const terrainId = toID(terrain);
+
+  if (protoQuarkSpe) {
+    effSpe = Math.floor(effSpe * 1.5);
+    const tag = typeof protoQuarkSpe === 'string' && protoQuarkSpe.trim()
+      ? protoQuarkSpe.trim()
+      : abilId === 'quarkdrive' ? 'QD' : abilId === 'protosynthesis' ? 'Proto' : 'Boost';
+    tags.push(tag);
+  }
+  if (itemId === 'choicescarf') {
+    effSpe = Math.floor(effSpe * 1.5);
+  } else if (HALF_SPE_ITEMS.has(itemId)) {
+    effSpe = Math.floor(effSpe * 0.5);
+  }
+
+  if (abilId === 'quickfeet' && statusId) {
+    effSpe = Math.floor(effSpe * 1.5);
+    tags.push('QF');
+  }
+  if (
+    (abilId === 'swiftswim' && (weatherId === 'raindance' || weatherId === 'primordialsea')) ||
+    (abilId === 'chlorophyll' && (weatherId === 'sunnyday' || weatherId === 'desolateland')) ||
+    (abilId === 'sandrush' && weatherId === 'sandstorm') ||
+    (abilId === 'slushrush' && (weatherId === 'snow' || weatherId === 'snowscape' || weatherId === 'hail')) ||
+    (abilId === 'surgesurfer' && terrainId === 'electricterrain')
+  ) {
+    effSpe *= 2;
+    tags.push('2x');
+  }
+  if (abilId === 'unburden' && unburdenActive) {
+    effSpe *= 2;
+    tags.push('Unb');
+  }
+  if (tailwind) {
+    effSpe *= 2;
+    tags.push('TW');
+  }
+  if (statusId === 'par' && abilId !== 'quickfeet') {
+    effSpe = Math.floor(effSpe * 0.5);
+    tags.push('PAR');
+  }
+
+  return {rawSpe, effSpe, boost: stage, tags};
+}
+
+export function formatSpeedBadge(speedInfo) {
+  if (!speedInfo || !Number.isFinite(speedInfo.effSpe)) return '';
+  const suffix = speedInfo.tags?.length ? ` (${speedInfo.tags.join(', ')})` : '';
+  return `Spe ${speedInfo.effSpe}${suffix}`;
+}
+
+export function formatEloBadge(elo) {
+  if (typeof elo === 'number' && Number.isFinite(elo) && elo > 0) return `Elo ${Math.round(elo)}`;
+  if (typeof elo === 'string' && elo.trim()) {
+    const s = elo.trim();
+    return /^elo\b/i.test(s) ? s : `Elo ${s}`;
+  }
+  return '';
+}
 
 function normalizePct(pctVal, probVal) {
   if (typeof pctVal === 'number' && Number.isFinite(pctVal)) return pctVal;
@@ -140,7 +254,9 @@ export function choiceToCanonical(pick, gimmick, req, place = 0) {
 
 // Grade a user's canonical action against the evaluated actions list (or an expected PV action).
 // Thresholds: Best <= 2.0% regret, Good <= 8.0% regret, Blunder > 8.0% regret.
-export function gradeAction(userCanonical, actions, expectedAct = null) {
+// Friendlier Lock It In / Best Line / Clean Win grading: when best >= 95% and the clicked move
+// still wins >= 80%, classify as 'good' (amber/info) instead of 'blunder'.
+export function gradeAction(userCanonical, actions, expectedAct = null, opts = {}) {
   const user = normalizeCanonicalAction(userCanonical);
   const list = Array.isArray(actions) ? actions : [];
   if (list.length) {
@@ -152,15 +268,33 @@ export function gradeAction(userCanonical, actions, expectedAct = null) {
       ? (typeof matched.regretPct === 'number' && Number.isFinite(matched.regretPct) ? matched.regretPct : Math.max(0, bestWinPct - matched.winPct))
       : 100;
     const roundedRegret = Math.round(regretPct * 10) / 10;
-    const tier = regretPct <= 2.0 ? 'best' : regretPct <= 8.0 ? 'good' : 'blunder';
-    const label = tier === 'best' ? 'Best move' : tier === 'good' ? 'Good (inaccuracy)' : 'Blunder';
-    return {tier, label, regretPct: roundedRegret, winPct, bestWinPct, matchedAction: matched || null, bestAction};
+    const tierKey = String(opts?.tier || '').trim().toLowerCase();
+    const isLockInContext = LOCK_IN_TIERS.has(tierKey) || (!tierKey && opts?.mode === 'ots_forced_win');
+    if (regretPct <= 2.0) {
+      return {tier: 'best', label: 'Best move', isLockInNearMiss: false, regretPct: roundedRegret, winPct, bestWinPct, matchedAction: matched || null, bestAction};
+    }
+    if (isLockInContext && matched && bestWinPct >= 95.0 && winPct >= 80.0) {
+      return {
+        tier: 'good',
+        label: `Good (${winPct.toFixed(1)}%) — can you lock in ${bestWinPct.toFixed(1)}%?`,
+        isLockInNearMiss: true,
+        regretPct: roundedRegret,
+        winPct,
+        bestWinPct,
+        matchedAction: matched,
+        bestAction,
+      };
+    }
+    const tier = regretPct <= 8.0 ? 'good' : 'blunder';
+    const label = tier === 'good' ? 'Good (inaccuracy)' : 'Blunder';
+    return {tier, label, isLockInNearMiss: false, regretPct: roundedRegret, winPct, bestWinPct, matchedAction: matched || null, bestAction};
   }
   if (expectedAct) {
     const ok = !!user && canonicalActionsMatch(user, expectedAct);
     return {
       tier: ok ? 'best' : 'blunder',
       label: ok ? 'Best move' : 'Blunder',
+      isLockInNearMiss: false,
       regretPct: ok ? 0 : 100,
       winPct: ok ? 100 : 0,
       bestWinPct: 100,
@@ -168,7 +302,109 @@ export function gradeAction(userCanonical, actions, expectedAct = null) {
       bestAction: {act: normalizeCanonicalAction(expectedAct), label: formatCanonicalAction(expectedAct), winPct: 100, regretPct: 0},
     };
   }
-  return {tier: 'blunder', label: 'Unknown', regretPct: 100, winPct: 0, bestWinPct: 0, matchedAction: null, bestAction: null};
+  return {tier: 'blunder', label: 'Unknown', isLockInNearMiss: false, regretPct: 100, winPct: 0, bestWinPct: 0, matchedAction: null, bestAction: null};
+}
+
+// Trim revealed move table by default to: Best move(s) + top 1-2 Trap moves (or runner-ups) + user's clicked move.
+export function selectDisplayedActions(actions, userChoice = null, {showAll = false, maxTraps = 2} = {}) {
+  const list = Array.isArray(actions) ? actions : [];
+  const totalCount = list.length;
+  if (!totalCount) return {rows: [], hiddenCount: 0, trimmedCount: 0, totalCount: 0};
+
+  const keep = new Set();
+  list.forEach((a, i) => {
+    if (a.isBest || a.regretPct <= 2.0) keep.add(i);
+  });
+  if (!keep.size) keep.add(0);
+
+  let trapsAdded = 0;
+  for (let i = 0; i < list.length && trapsAdded < maxTraps; i++) {
+    if (!keep.has(i) && list[i].isTrap) {
+      keep.add(i);
+      trapsAdded++;
+    }
+  }
+  if (trapsAdded === 0) {
+    for (let i = 0; i < list.length && trapsAdded < Math.min(maxTraps, 2); i++) {
+      if (!keep.has(i)) {
+        keep.add(i);
+        trapsAdded++;
+      }
+    }
+  }
+
+  if (userChoice) {
+    const mineIdx = list.findIndex(a => canonicalActionsMatch(userChoice, a.act));
+    if (mineIdx >= 0) keep.add(mineIdx);
+  }
+
+  const trimmedCount = keep.size;
+  const rows = showAll
+    ? list.map((action, idx) => ({action, idx}))
+    : [...keep].sort((a, b) => a - b).map(idx => ({action: list[idx], idx}));
+  const hiddenCount = Math.max(0, totalCount - trimmedCount);
+  return {rows, hiddenCount, trimmedCount, totalCount};
+}
+
+// Build full playback steps for a puzzle's solution line: pv followed by optional followUp turns.
+export function buildSolutionLine(pz) {
+  if (!pz) return {steps: [], followUpStartIdx: -1};
+  let basePv = Array.isArray(pz.pv) && pz.pv.length ? pz.pv : [];
+  if (!basePv.length) {
+    const best = (pz.actions || []).find(a => a.isBest) || pz.actions?.[0];
+    if (best?.line?.length) basePv = best.line;
+    else if (best?.oppAct) {
+      basePv = [{turn: pz.puzzleTurn, requestState: 'move', myAct: best.act, oppAct: best.oppAct, seed: [11, 22, 33, 44], forced: []}];
+    }
+  }
+  const followUp = Array.isArray(pz.followUp) ? pz.followUp : [];
+  const steps = [
+    ...basePv.map(s => ({...s, phase: 'pv'})),
+    ...followUp.map(s => ({...s, phase: 'followUp'})),
+  ];
+  const followUpStartIdx = followUp.length ? basePv.length : -1;
+  return {steps, followUpStartIdx};
+}
+
+// Build playback steps for any evaluated action row (best plays full solution+followUp; trap/other plays line/oppAct refutation).
+export function buildActionLine(actRow, pz) {
+  if (!actRow || !pz) return {steps: [], followUpStartIdx: -1};
+  if (actRow.isBest && ((pz.pv?.length || 0) > 0 || (pz.followUp?.length || 0) > 0)) {
+    return buildSolutionLine(pz);
+  }
+  if (Array.isArray(actRow.line) && actRow.line.length) {
+    return {steps: actRow.line.map(s => ({...s, phase: 'refutation'})), followUpStartIdx: -1};
+  }
+  if (actRow.oppAct) {
+    return {
+      steps: [{
+        turn: pz.puzzleTurn,
+        requestState: 'move',
+        myAct: actRow.act,
+        oppAct: actRow.oppAct,
+        seed: [11, 22, 33, 44],
+        forced: [],
+        phase: 'refutation',
+      }],
+      followUpStartIdx: -1,
+    };
+  }
+  return {steps: [], followUpStartIdx: -1};
+}
+
+// Guard unsolved refutation playback: only allow on OTS (!hideFoeSets) at step 0 so CTS never leaks hidden foe moves.
+export function canPlayUnsolvedRefutation(pz, ps, matchedAction) {
+  if (!pz || !ps || ps.solved || pz.hideFoeSets) return false;
+  if ((ps.stepIdx || 0) !== 0) return false;
+  if (!matchedAction) return false;
+  return buildActionLine(matchedAction, pz).steps.length > 0;
+}
+
+// In CTS mode, merge spoilerSets right before stepping the final user PV turn so hidden foe oppAct resolves cleanly.
+export function shouldRevealSpoilersBeforeStep(pz, stepIdx = 0) {
+  if (!pz || !pz.hideFoeSets || !pz.spoilerSets) return false;
+  const pv = Array.isArray(pz.pv) ? pz.pv : [];
+  return !pv.slice(stepIdx + 1).some(s => !!s?.myAct);
 }
 
 // Strict anti-spoiler guard state derived from current puzzle state.
@@ -220,6 +456,31 @@ export function mergeSpoilerSets(currentSets, spoilerSets, foeSide) {
   return next;
 }
 
+function normalizeStep(step, defaultTurn) {
+  return {
+    turn: Number.isInteger(step?.turn) ? step.turn : defaultTurn,
+    requestState: step?.requestState === 'switch' ? 'switch' : 'move',
+    myAct: step?.myAct ? normalizeCanonicalAction(step.myAct) : null,
+    oppAct: step?.oppAct ? normalizeCanonicalAction(step.oppAct) : null,
+    seed: Array.isArray(step?.seed) && step.seed.length === 4 ? step.seed.map(Number) : [1, 2, 3, 4],
+    forced: Array.isArray(step?.forced) ? step.forced.filter(f => f && typeof f.key === 'string' && f.value !== undefined) : [],
+    ...(step?.label ? {label: String(step.label)} : {}),
+    ...(Array.isArray(step?.actions) ? {
+      actions: step.actions.map(a => {
+        const act = normalizeCanonicalAction(a);
+        const winPct = normalizePct(a?.winPct, a?.pWin ?? a?.winProb);
+        return act && winPct !== null ? {act, label: a.label || formatCanonicalAction(act), winPct: Math.round(winPct * 10) / 10, ...(typeof a.regretPct === 'number' ? {regretPct: a.regretPct} : {})} : null;
+      }).filter(Boolean),
+    } : {}),
+  };
+}
+
+function normalizeEloValue(v) {
+  if (typeof v === 'number' && Number.isFinite(v) && v > 0) return Math.round(v);
+  if (typeof v === 'string' && v.trim()) return v.trim();
+  return null;
+}
+
 // Normalize and validate a single puzzle entry.
 export function normalizePuzzle(raw, idx = 0) {
   const errors = [];
@@ -254,6 +515,8 @@ export function normalizePuzzle(raw, idx = 0) {
     if (!act || winPct === null) continue;
     const minWinPct = normalizePct(a?.minWinPct, a?.pWinMin);
     const policyPct = normalizePct(a?.policyPct, a?.pi ?? a?.prior);
+    const oppAct = a?.oppAct ? normalizeCanonicalAction(a.oppAct) : null;
+    const line = Array.isArray(a?.line) ? a.line.map(step => normalizeStep(step, puzzleTurn)) : null;
     actions.push({
       act,
       label: a.label ? String(a.label) : formatCanonicalAction(act),
@@ -261,6 +524,8 @@ export function normalizePuzzle(raw, idx = 0) {
       ...(minWinPct !== null ? {minWinPct: Math.round(minWinPct * 10) / 10} : {}),
       ...(typeof a.regretPct === 'number' && Number.isFinite(a.regretPct) ? {regretPct: Math.round(a.regretPct * 10) / 10} : {}),
       ...(policyPct !== null ? {policyPct: Math.round(policyPct * 10) / 10} : {}),
+      ...(oppAct ? {oppAct} : {}),
+      ...(line?.length ? {line} : {}),
       ...(a.isBest ? {isBest: true} : {}),
       ...(a.isTrap ? {isTrap: true} : {}),
     });
@@ -274,24 +539,18 @@ export function normalizePuzzle(raw, idx = 0) {
     }
   }
 
-  const pv = Array.isArray(raw.pv) ? raw.pv.map(step => ({
-    turn: Number.isInteger(step?.turn) ? step.turn : puzzleTurn,
-    requestState: step?.requestState === 'switch' ? 'switch' : 'move',
-    myAct: step?.myAct ? normalizeCanonicalAction(step.myAct) : null,
-    oppAct: step?.oppAct ? normalizeCanonicalAction(step.oppAct) : null,
-    seed: Array.isArray(step?.seed) && step.seed.length === 4 ? step.seed.map(Number) : [1, 2, 3, 4],
-    forced: Array.isArray(step?.forced) ? step.forced.filter(f => f && typeof f.key === 'string' && f.value !== undefined) : [],
-    ...(Array.isArray(step?.actions) ? {
-      actions: step.actions.map(a => {
-        const act = normalizeCanonicalAction(a);
-        const winPct = normalizePct(a?.winPct, a?.pWin ?? a?.winProb);
-        return act && winPct !== null ? {act, label: a.label || formatCanonicalAction(act), winPct: Math.round(winPct * 10) / 10, ...(typeof a.regretPct === 'number' ? {regretPct: a.regretPct} : {})} : null;
-      }).filter(Boolean),
-    } : {}),
-  })) : [];
+  const pv = Array.isArray(raw.pv) ? raw.pv.map(step => normalizeStep(step, puzzleTurn)) : [];
+  const followUp = Array.isArray(raw.followUp) ? raw.followUp.map(step => normalizeStep(step, puzzleTurn)) : [];
 
   const difficulty = DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : 'Medium';
+  const tier = String(raw.tier || '').trim();
+  const themes = Array.isArray(raw.themes) ? raw.themes.map(String).filter(Boolean) : [];
   const hideFoeSets = typeof raw.hideFoeSets === 'boolean' ? raw.hideFoeSets : mode === 'cts_cover_all_sets';
+  const humanAct = raw.humanAct ? normalizeCanonicalAction(raw.humanAct) : null;
+  const humanActLabel = raw.humanActLabel ? String(raw.humanActLabel).trim() : (humanAct ? formatCanonicalAction(humanAct) : '');
+  const isTournament = Boolean(raw.isTournament);
+  const elo = normalizeEloValue(raw.elo);
+  const oppElo = normalizeEloValue(raw.oppElo);
 
   if (errors.length) return {ok: false, errors};
   return {
@@ -300,7 +559,12 @@ export function normalizePuzzle(raw, idx = 0) {
     puzzle: {
       id,
       mode,
+      tier,
+      themes,
       difficulty,
+      isTournament,
+      ...(elo !== null ? {elo} : {}),
+      ...(oppElo !== null ? {oppElo} : {}),
       title: String(raw.title || '').trim(),
       prompt: String(raw.prompt || '').trim(),
       side,
@@ -318,6 +582,9 @@ export function normalizePuzzle(raw, idx = 0) {
       spoilerSets: raw.spoilerSets || null,
       actions,
       pv,
+      followUp,
+      ...(humanAct ? {humanAct} : {}),
+      ...(humanActLabel ? {humanActLabel} : {}),
       worldBreakdown: Array.isArray(raw.worldBreakdown) ? raw.worldBreakdown : null,
       mcStats: raw.mcStats && typeof raw.mcStats === 'object' ? raw.mcStats : null,
       explanation: String(raw.explanation || raw.note || '').trim(),

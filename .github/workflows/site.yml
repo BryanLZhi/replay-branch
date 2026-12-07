@@ -49,7 +49,7 @@ jobs:
           npm run build | tee build.log
           grep -q 'no password gate' build.log || { echo "::error::build still has a password gate"; exit 1; }
           mkdir _site
-          cp -r index.html app.js style.css engine.js validator.js sample.json js stats LICENSE _site/
+          cp -r index.html app.js style.css engine.js validator.js sample.json js stats puzzles LICENSE _site/
         env:
           RBV_PW_HASH: ''
       - if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'

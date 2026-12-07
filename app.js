@@ -47,8 +47,12 @@ var S = {
   // computed line positions by node id
   replayPos: /* @__PURE__ */ new Map(),
   // simulator positions on the replay (team preview, start of a turn) by turn + sets
-  realDice: /* @__PURE__ */ new Map()
+  realDice: /* @__PURE__ */ new Map(),
   // the dice each replay turn rolled, as found from its log, by turn + sets
+  ephemeral: false,
+  // when true, never writes to localStorage (used by Puzzle Mode)
+  puzzle: null
+  // active puzzle session state, or null when studying normal replays
 };
 var E = null;
 function setEngine(engine) {
@@ -106,6 +110,7 @@ function newStudy() {
   return { rbv: 1, sets: null, nodes: {}, kids: {}, notes: {}, seq: 0 };
 }
 function save() {
+  if (S.ephemeral) return;
   const ok = store("rbv:" + S.key, JSON.stringify(S.study));
   const warning = document.getElementById("saveErr");
   if (warning) warning.hidden = ok;
@@ -248,8 +253,2352 @@ function matchesPlayed(side, pick, gimmick, played, place = 0, def = null) {
   return nameOf(req.side.pokemon[n - 1].ident) === played.name;
 }
 
-// source/app/teams.js
+// source/app/clean.js
+var str = (v, max = 100) => typeof v === "string" ? v.slice(0, max) : "";
+var int = (v, lo, hi, fallback) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
 var STATS = ["hp", "atk", "def", "spa", "spd", "spe"];
+var stats = (o, max, fallback) => Object.fromEntries(STATS.map((s) => [s, int(o?.[s], 0, max, fallback)]));
+var CHOICE = /^(move [1-4]( (mega|megax|megay|ultra|zmove|dynamax|terastallize))?|switch [1-6]|team [1-6]|pass)$/;
+function cleanSet(set, fallback) {
+  if (!set || typeof set !== "object") return JSON.parse(JSON.stringify(fallback));
+  const out = {
+    name: str(set.name, 40) || fallback.name,
+    species: str(set.species, 40) || fallback.species,
+    item: str(set.item, 40),
+    ability: str(set.ability, 40),
+    nature: str(set.nature, 20),
+    teraType: str(set.teraType, 20),
+    gender: str(set.gender, 2),
+    moves: (Array.isArray(set.moves) ? set.moves : []).slice(0, 4).map((m) => str(m, 40)),
+    evs: stats(set.evs, 255, 0),
+    ivs: stats(set.ivs, 31, 31),
+    level: int(set.level, 1, 100, 100),
+    itemGone: !!set.itemGone,
+    fixed: fallback.fixed
+  };
+  if (set.pasted) out.pasted = true;
+  return out;
+}
+function cleanSets(sets, base) {
+  return base.map((side, si) => side.map((b, k) => cleanSet(Array.isArray(sets?.[si]) ? sets[si][k] : null, b)));
+}
+function cleanForced(list) {
+  const value = (v) => typeof v === "boolean" || Number.isInteger(v) ? v : Array.isArray(v) && v.length <= 8 && v.every(Number.isInteger) ? v : void 0;
+  return (Array.isArray(list) ? list : []).slice(0, 200).map((f) => ({ key: str(f?.key, 200), value: value(f?.value) })).filter((f) => f.key && f.value !== void 0);
+}
+var KEY = /^[a-z0-9]{1,40}$/;
+var isKey = (v, table) => typeof v === "string" && KEY.test(v) && Object.keys(table).includes(v);
+function cleanEdit(e) {
+  if (!e || typeof e !== "object") return null;
+  const out = { mons: [], field: {}, sides: [{}, {}] };
+  for (const m of (Array.isArray(e.mons) ? e.mons : []).slice(0, 48)) {
+    if (!m || typeof m !== "object" || ![0, 1].includes(m.s) || !Number.isInteger(m.k) || m.k < 0 || m.k > 23) continue;
+    if (out.mons.some((x) => x.s === m.s && x.k === m.k)) continue;
+    const c = { s: m.s, k: m.k };
+    if (Number.isInteger(m.hp) && m.hp >= 0 && m.hp <= 100) c.hp = m.hp;
+    if (m.status === "" || E.EDIT_STATUSES.includes(m.status)) c.status = m.status;
+    if (Number.isInteger(m.sleepTurns) && m.sleepTurns >= 0 && m.sleepTurns <= 7) c.sleepTurns = m.sleepTurns;
+    if (m.boosts && typeof m.boosts === "object") {
+      const b = {};
+      for (const stat of E.EDIT_BOOSTS) if (Number.isInteger(m.boosts[stat]) && m.boosts[stat] >= -6 && m.boosts[stat] <= 6) b[stat] = m.boosts[stat];
+      if (Object.keys(b).length) c.boosts = b;
+    }
+    if (m.item === "" || typeof m.item === "string" && KEY.test(m.item) && E.Dex.items.get(m.item).exists && E.Dex.items.get(m.item).id === m.item) c.item = m.item;
+    if (Object.keys(c).length > 2) out.mons.push(c);
+  }
+  const f = e.field && typeof e.field === "object" ? e.field : {};
+  if (f.weather === "" || isKey(f.weather, E.EDIT_WEATHERS)) out.field.weather = f.weather;
+  if (f.terrain === "" || isKey(f.terrain, E.EDIT_TERRAINS)) out.field.terrain = f.terrain;
+  if (f.trickroom === 0 || f.trickroom === 1) out.field.trickroom = f.trickroom;
+  for (const si of [0, 1]) {
+    const conds = Array.isArray(e.sides) && e.sides[si] && typeof e.sides[si] === "object" ? e.sides[si] : {};
+    for (const [id, c] of Object.entries(E.EDIT_SIDE)) if (Number.isInteger(conds[id]) && conds[id] >= 0 && conds[id] <= c[2]) out.sides[si][id] = conds[id];
+  }
+  const empty = !out.mons.length && !Object.keys(out.field).length && out.sides.every((c) => !Object.keys(c).length);
+  return empty ? null : out;
+}
+function cleanStudy(raw, base) {
+  var _a;
+  const study = { rbv: 1, sets: cleanSets(raw?.sets, base), nodes: {}, kids: {}, notes: {}, seq: 0 };
+  if (str(raw?.name, 80).trim()) study.name = str(raw.name, 80).trim();
+  const nodes = raw?.nodes && typeof raw.nodes === "object" ? raw.nodes : {};
+  const ids = Object.keys(nodes).filter((id) => /^n\d{1,6}$/.test(id)).sort((a, b) => +a.slice(1) - +b.slice(1));
+  for (const id of ids) {
+    const n = nodes[id];
+    if (!n || typeof n !== "object") continue;
+    const parent = str(n.parent, 12);
+    if (!/^r\d{1,4}$/.test(parent) && !study.nodes[parent]) continue;
+    const edit = "edit" in n ? cleanEdit(n.edit) : null;
+    if ("edit" in n && (!edit || parent === "r0")) continue;
+    const choices = {};
+    if (!edit) {
+      for (const p of ["p1", "p2"]) if (typeof n.choices?.[p] === "string" && CHOICE.test(n.choices[p])) choices[p] = n.choices[p];
+    }
+    const seed = Array.isArray(n.seed) && n.seed.length === 4 && n.seed.every((x) => Number.isInteger(x) && x >= 0 && x < 65536) ? n.seed : [1, 2, 3, 4];
+    study.nodes[id] = {
+      id,
+      parent,
+      choices,
+      forced: edit ? [] : cleanForced(n.forced),
+      ...edit ? { edit } : { seed },
+      comment: str(n.comment, 2e3),
+      glyph: GLYPHS.includes(n.glyph) ? n.glyph : "",
+      .../^r/.test(parent) ? { sets: cleanSets(n.sets, base) } : {}
+    };
+    study.seq = Math.max(study.seq, +id.slice(1));
+  }
+  for (const id of Object.keys(study.nodes)) {
+    const parent = study.nodes[id].parent;
+    ((_a = study.kids)[parent] || (_a[parent] = [])).push(id);
+  }
+  for (const [parent, list] of Object.entries(study.kids)) {
+    const order = Array.isArray(raw?.kids?.[parent]) ? raw.kids[parent] : [];
+    list.sort((a, b) => (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9));
+  }
+  for (const [id, note] of Object.entries(raw?.notes && typeof raw.notes === "object" ? raw.notes : {})) {
+    if (/^r\d{1,4}$/.test(id)) study.notes[id] = { comment: str(note?.comment, 2e3), glyph: GLYPHS.includes(note?.glyph) ? note.glyph : "" };
+  }
+  if (raw?.meta && typeof raw.meta === "object") {
+    study.meta = {
+      format: str(raw.meta.format),
+      players: (Array.isArray(raw.meta.players) ? raw.meta.players : []).slice(0, 2).map((p) => str(p, 40)),
+      ...typeof raw.meta.log === "string" ? { log: raw.meta.log } : {},
+      .../^[a-z0-9-]{1,120}$/.test(raw.meta.replayId || "") ? { replayId: raw.meta.replayId } : {},
+      ...raw.meta.shared ? { shared: true } : {}
+    };
+  }
+  if (Number.isFinite(raw?.opened)) study.opened = raw.opened;
+  return study;
+}
+var MAX_CHAPTERS = 64;
+var CHAPTER_KEY = /^[\w-]{1,120}(~[a-z0-9]{1,13})?$/;
+var REPLAY_ID = /^[a-z0-9-]{1,120}$/;
+var MAX_LOG = 4e6;
+function cleanCollection(raw) {
+  const chapters = [], seen = /* @__PURE__ */ new Set();
+  for (const ch of (Array.isArray(raw?.chapters) ? raw.chapters : []).slice(0, MAX_CHAPTERS)) {
+    const key = str(ch?.key, 140);
+    if (!CHAPTER_KEY.test(key) || seen.has(key)) continue;
+    seen.add(key);
+    const title = str(ch.title, 80).trim();
+    const log = typeof ch.log === "string" && ch.log.length <= MAX_LOG ? ch.log : null;
+    chapters.push({ key, ...title ? { title } : {}, ...log ? { log } : {}, ...log && Array.isArray(ch.teams) ? { teams: looseSets(ch.teams) } : {} });
+  }
+  const out = { name: str(raw?.name, 80).trim() || "Study", chapters };
+  if (chapters.some((ch) => ch.key === raw?.last)) out.last = raw.last;
+  if (Number.isFinite(raw?.opened)) out.opened = raw.opened;
+  if (raw?.shared) out.shared = true;
+  return out;
+}
+function cleanStudyLink(raw) {
+  const chapters = [];
+  for (const ch of (Array.isArray(raw?.chapters) ? raw.chapters : []).slice(0, MAX_CHAPTERS)) {
+    if (!ch || typeof ch !== "object") continue;
+    const id = typeof ch.id === "string" && REPLAY_ID.test(ch.id) ? ch.id : null;
+    const log = !id && typeof ch.log === "string" && ch.log.length <= MAX_LOG ? ch.log : null;
+    if (!id && !log) continue;
+    chapters.push({ ...id ? { id } : { log }, title: str(ch.title, 80).trim(), study: ch.study && typeof ch.study === "object" && !Array.isArray(ch.study) ? ch.study : null });
+  }
+  return { name: str(raw?.name, 80).trim() || "Study", chapters };
+}
+var looseSets = (s) => [0, 1].map((si) => (Array.isArray(s?.[si]) ? s[si] : []).slice(0, 24).map((set) => set && typeof set === "object" ? cleanSet(set, { name: "", species: "" }) : null));
+function cleanChapterStudy(raw) {
+  const sets = looseSets;
+  const study = cleanStudy(raw, [[], []]);
+  study.sets = sets(raw?.sets);
+  for (const [id, n] of Object.entries(study.nodes)) if (n.sets) n.sets = sets(raw.nodes[id].sets);
+  delete study.meta;
+  delete study.opened;
+  return study;
+}
+
+// source/app/chapters.js
+var ID = /^[a-z0-9]{1,16}$/;
+var newId = () => Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
+function loadCollection(id) {
+  if (!ID.test(id || "")) return null;
+  try {
+    const raw = JSON.parse(stored("rbs:" + id, "null"));
+    return raw ? cleanCollection(raw) : null;
+  } catch {
+    return null;
+  }
+}
+var saveCollection = (id, st) => store("rbs:" + id, JSON.stringify(st));
+function allCollections() {
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const st = k.startsWith("rbs:") && loadCollection(k.slice(4));
+      if (st) out.push({ id: k.slice(4), ...st });
+    }
+  } catch {
+  }
+  return out.sort((a, b) => (b.opened || 0) - (a.opened || 0));
+}
+function studyInAddress() {
+  const id = new URLSearchParams(location.search).get("c");
+  return ID.test(id || "") ? id : null;
+}
+var chapterUrl = (id, key) => `?c=${id}` + (key ? "&r=" + encodeURIComponent(key) : "");
+function visitChapter(id, key) {
+  closePops();
+  history.pushState(null, "", chapterUrl(id, key));
+  route();
+}
+function startOfStudy(id) {
+  const st = loadCollection(id);
+  if (!st?.chapters.length) throw new Error("Study not found.");
+  const key = st.last || st.chapters[0].key;
+  history.replaceState(null, "", chapterUrl(id, key));
+  return key;
+}
+function keptChapter(key) {
+  const id = studyInAddress();
+  for (const st of [id && loadCollection(id), ...allCollections()]) {
+    const ch = st?.chapters.find((c) => c.key === key && c.log);
+    if (ch) return { log: ch.log, teams: ch.teams || null };
+  }
+  return null;
+}
+var thisChapter = () => S.study?.meta?.replayId || !S.study?.meta?.log ? { key: S.key } : { key: S.key, log: S.study.meta.log, ...isFresh(S.rep) ? { teams: S.study.sets } : {} };
+function chapterTitle(ch) {
+  if (ch.title) return ch.title;
+  const saved = loadSaved(ch.key), meta = saved?.meta || {};
+  if (typeof saved?.name === "string" && saved.name.trim()) return saved.name.trim().slice(0, 80);
+  const players2 = (Array.isArray(meta.players) ? meta.players : []).filter((p) => typeof p === "string" && p).join(" vs. ");
+  return [typeof meta.format === "string" ? meta.format : "", players2].filter(Boolean).join(" \xB7 ") || ch.key;
+}
+var menuOpen = false;
+var editing = null;
+var removeArmed = -1;
+function renderChapterBar(key = S.key) {
+  const bar = $id("chapBar");
+  const id = studyInAddress(), st = id && loadCollection(id);
+  const i = st && key ? st.chapters.findIndex((ch) => ch.key === key) : -1;
+  if (i < 0) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    menuOpen = false;
+    return;
+  }
+  st.last = key;
+  st.opened = Date.now();
+  saveCollection(id, st);
+  const n = st.chapters.length;
+  bar.hidden = false;
+  bar.innerHTML = `<button type="button" class="button" id="chapPrev" title="Previous chapter" aria-label="Previous chapter" ${i ? "" : "disabled"}><i class="fa fa-chevron-left" aria-hidden="true"></i></button><div class="rb-popwrap rb-chapwrap"><button type="button" class="button rb-chapbtn" id="chapMenuBtn" aria-haspopup="true" aria-expanded="${menuOpen}"><i class="fa fa-book" aria-hidden="true"></i><strong>${esc(st.name)}</strong><span class="rb-chapno">Chapter ${i + 1} / ${n}</span><span class="rb-chaptitle">${esc(chapterTitle(st.chapters[i]))}</span><i class="fa fa-caret-down" aria-hidden="true"></i></button><div class="rb-pop" id="chapMenu" ${menuOpen ? "" : "hidden"}></div></div><button type="button" class="button" id="chapNext" title="Next chapter" aria-label="Next chapter" ${i < n - 1 ? "" : "disabled"}><i class="fa fa-chevron-right" aria-hidden="true"></i></button>`;
+  $id("chapPrev").onclick = () => visitChapter(id, st.chapters[i - 1].key);
+  $id("chapNext").onclick = () => visitChapter(id, st.chapters[i + 1].key);
+  $id("chapMenuBtn").onclick = (e) => {
+    e.stopPropagation();
+    const open = !menuOpen;
+    closePops();
+    menuOpen = open;
+    renderChapterBar();
+  };
+  if (menuOpen) renderChapterMenu(id, st, i);
+}
+function renderChapterMenu(id, st, i) {
+  const menu = $id("chapMenu"), n = st.chapters.length;
+  const tool = (attr, j, title, icon5, off = false) => `<button type="button" class="rb-linkbtn" ${attr}="${j}" title="${title}" aria-label="${title}" ${off ? "disabled" : ""}>${icon5}</button>`;
+  menu.innerHTML = `<div class="rb-pophead">` + (editing === "name" ? `<input class="textbox" id="studyRename" maxlength="80" value="${esc(st.name)}" aria-label="Study name">` : `<strong>${esc(st.name)}</strong>${tool("data-rename-study", 0, "Rename study", '<i class="fa fa-pencil" aria-hidden="true"></i>')}`) + `<button type="button" class="button" id="btnShareStudy">Share</button></div>` + st.chapters.map((ch, j) => `<div class="rb-chap ${j === i ? "cur" : ""}">` + (editing === j ? `<input class="textbox" id="chapRename" maxlength="80" value="${esc(ch.title || "")}" placeholder="${esc(chapterTitle({ key: ch.key }))}" aria-label="Chapter title">` : `<button type="button" class="rb-fitem" data-chapter="${j}"><span class="rb-chapn">${j + 1}</span>${esc(chapterTitle(ch))}</button>`) + `<span class="rb-chaptools">${tool("data-up", j, "Move up", '<i class="fa fa-caret-up" aria-hidden="true"></i>', !j)}` + tool("data-down", j, "Move down", '<i class="fa fa-caret-down" aria-hidden="true"></i>', j === n - 1) + tool("data-retitle", j, "Rename chapter", '<i class="fa fa-pencil" aria-hidden="true"></i>') + (n > 1 ? tool("data-remove", j, "Remove chapter", removeArmed === j ? "Remove?" : '<i class="fa fa-times" aria-hidden="true"></i>') : "") + `</span></div>`).join("");
+  const redo = () => renderChapterBar();
+  const change = (f) => {
+    f();
+    saveCollection(id, st);
+    redo();
+  };
+  menu.onclick = (e) => e.stopPropagation();
+  for (const b of menu.querySelectorAll("[data-chapter]")) b.onclick = () => visitChapter(id, st.chapters[+b.dataset.chapter].key);
+  for (const b of menu.querySelectorAll("[data-up], [data-down]")) b.onclick = () => change(() => {
+    const j = +(b.dataset.up ?? b.dataset.down), k = b.dataset.up !== void 0 ? j - 1 : j + 1;
+    [st.chapters[j], st.chapters[k]] = [st.chapters[k], st.chapters[j]];
+    removeArmed = -1;
+  });
+  for (const b of menu.querySelectorAll("[data-retitle]")) b.onclick = () => {
+    editing = +b.dataset.retitle;
+    removeArmed = -1;
+    redo();
+  };
+  for (const b of menu.querySelectorAll("[data-rename-study]")) b.onclick = () => {
+    editing = "name";
+    removeArmed = -1;
+    redo();
+  };
+  for (const b of menu.querySelectorAll("[data-remove]")) b.onclick = () => {
+    const j = +b.dataset.remove;
+    if (removeArmed !== j) {
+      removeArmed = j;
+      redo();
+      return;
+    }
+    removeArmed = -1;
+    const [gone] = st.chapters.splice(j, 1);
+    saveCollection(id, st);
+    if (gone.key === S.key) visitChapter(id, st.chapters[Math.min(j, st.chapters.length - 1)].key);
+    else redo();
+  };
+  const input = $id("studyRename") || $id("chapRename");
+  if (input) {
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      const v = input.value.trim().slice(0, 80);
+      if (keep && editing === "name") {
+        if (v) st.name = v;
+      } else if (keep) {
+        const ch = st.chapters[editing];
+        if (v) ch.title = v;
+        else delete ch.title;
+      }
+      editing = null;
+      if (keep) saveCollection(id, st);
+      redo();
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") finish(true);
+      else if (e.key === "Escape") {
+        e.stopPropagation();
+        finish(false);
+      }
+    };
+    input.onblur = () => finish(true);
+  }
+  $id("btnShareStudy").onclick = () => shareStudy(st);
+}
+function renderAddMenu() {
+  const menu = $id("addMenu"), list = allCollections(), ok = CHAPTER_KEY.test(S.key || "");
+  menu.innerHTML = list.map((s) => {
+    const has = s.chapters.some((ch) => ch.key === S.key);
+    return `<button type="button" class="rb-fitem rb-additem" data-add="${s.id}" ${ok && (has || s.chapters.length < MAX_CHAPTERS) ? "" : "disabled"}><i class="fa fa-${has ? "check" : "plus"}" aria-hidden="true"></i><span class="rb-addname">${esc(s.name)}</span><small>${s.chapters.length}</small></button>`;
+  }).join("") + `<form class="rb-popnew" id="newStudyForm"><input class="textbox" id="newStudyName" maxlength="80" placeholder="New study" aria-label="New study name"><button type="submit" class="button" ${ok ? "" : "disabled"}>Create</button></form>`;
+  for (const b of menu.querySelectorAll("[data-add]")) b.onclick = () => {
+    const id = b.dataset.add, st = loadCollection(id);
+    if (!st) return;
+    if (!st.chapters.some((ch) => ch.key === S.key)) {
+      st.chapters.push(thisChapter());
+      saveCollection(id, st);
+    }
+    visitChapter(id, S.key);
+  };
+  $id("newStudyForm").onsubmit = (e) => {
+    e.preventDefault();
+    const id = newId(), name = $id("newStudyName").value.trim().slice(0, 80) || `Study ${list.length + 1}`;
+    saveCollection(id, { name, chapters: [thisChapter()], last: S.key, opened: Date.now() });
+    visitChapter(id, S.key);
+  };
+}
+function closePops() {
+  $id("addMenu").hidden = true;
+  $id("btnAddStudy").setAttribute("aria-expanded", "false");
+  if (menuOpen) {
+    menuOpen = false;
+    editing = null;
+    removeArmed = -1;
+    $id("chapMenu")?.setAttribute("hidden", "");
+    $id("chapMenuBtn")?.setAttribute("aria-expanded", "false");
+  }
+}
+function wireChapters() {
+  $id("btnAddStudy").onclick = (e) => {
+    e.stopPropagation();
+    const open = $id("addMenu").hidden;
+    closePops();
+    if (!open || !S.rep) return;
+    renderAddMenu();
+    $id("addMenu").hidden = false;
+    $id("btnAddStudy").setAttribute("aria-expanded", "true");
+    $id("newStudyName").focus();
+  };
+  $id("addMenu").onclick = (e) => e.stopPropagation();
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".rb-popwrap")) closePops();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    const back = !$id("addMenu").hidden ? $id("btnAddStudy") : menuOpen ? $id("chapMenuBtn") : null;
+    closePops();
+    back?.focus();
+  });
+  const modal = $id("studySharer");
+  $id("btnCopyStudyLink").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText($id("studyLink").value);
+      $id("studyCopyMsg").textContent = "Link copied";
+    } catch {
+      $id("studyLink").select();
+      $id("studyCopyMsg").textContent = "Press Ctrl+C to copy";
+    }
+  };
+  $id("btnCloseStudyShare").onclick = () => {
+    modal.hidden = true;
+  };
+  modal.addEventListener("click", (e) => {
+    if (e.target === modal) modal.hidden = true;
+  });
+  modal.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") modal.hidden = true;
+  });
+}
+var landingEdit = null;
+var landingRemove = null;
+function renderStudies() {
+  const list = allCollections(), box = $id("studies");
+  $id("studiesSec").hidden = !list.length;
+  box.innerHTML = list.map((s) => {
+    const n = s.chapters.length;
+    const details = `${n} chapter${n === 1 ? "" : "s"}${s.shared ? " \xB7 shared with you" : ""}${s.opened ? " \xB7 " + ago(s.opened) : ""}`;
+    if (landingEdit === s.id) return `<div class="blocklink"><span><small>${details}</small><br><input class="textbox" id="studyRenameHome" maxlength="80" value="${esc(s.name)}" aria-label="Study name"></span></div>`;
+    return `<a class="blocklink" href="${chapterUrl(s.id, s.last || s.chapters[0]?.key)}" data-study="${s.id}"><span><small>${details}</small><br><strong>${esc(s.name)}</strong></span><span class="rb-acts"><button type="button" class="rb-linkbtn" data-rename-home="${s.id}">Rename</button><button type="button" class="rb-linkbtn" data-remove-home="${s.id}">${landingRemove === s.id ? "Remove for good?" : "Remove"}</button></span></a>`;
+  }).join("");
+  for (const a of box.querySelectorAll("[data-study]")) a.onclick = (e) => {
+    if (e.target.closest("button") || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
+    e.preventDefault();
+    const st = loadCollection(a.dataset.study);
+    if (st?.chapters.length) visitChapter(a.dataset.study, st.last || st.chapters[0].key);
+  };
+  for (const b of box.querySelectorAll("[data-rename-home]")) b.onclick = (e) => {
+    e.preventDefault();
+    landingEdit = b.dataset.renameHome;
+    landingRemove = null;
+    renderStudies();
+  };
+  for (const b of box.querySelectorAll("[data-remove-home]")) b.onclick = (e) => {
+    e.preventDefault();
+    if (landingRemove === b.dataset.removeHome) {
+      unstore("rbs:" + b.dataset.removeHome);
+      landingRemove = null;
+    } else landingRemove = b.dataset.removeHome;
+    renderStudies();
+  };
+  const input = $id("studyRenameHome");
+  if (input) {
+    input.focus();
+    input.select();
+    let done = false;
+    const finish = (keep) => {
+      if (done) return;
+      done = true;
+      const st = loadCollection(landingEdit), v = input.value.trim().slice(0, 80);
+      if (keep && st && v) {
+        st.name = v;
+        saveCollection(landingEdit, st);
+      }
+      landingEdit = null;
+      renderStudies();
+    };
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") finish(true);
+      else if (e.key === "Escape") finish(false);
+    };
+    input.onblur = () => finish(true);
+  }
+}
+async function pack(payload) {
+  const stream = new Blob([JSON.stringify(payload)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function unpack(data) {
+  const bytes = Uint8Array.from(atob(data.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const text = await new Response(stream).text();
+  if (text.length > 64e6) throw new Error("This study link is too large.");
+  return JSON.parse(text);
+}
+async function shareStudy(st) {
+  closePops();
+  const chapters = [], left = [];
+  for (const ch of st.chapters) {
+    const saved = loadSaved(ch.key), meta = saved?.meta || {};
+    const kept = typeof meta.log === "string" ? meta.log : ch.log || null;
+    let id = typeof meta.replayId === "string" ? meta.replayId : !kept && !ch.key.startsWith("log-") ? ch.key.split("~")[0] : null;
+    let log = id ? null : kept;
+    if (id && /pw$/.test(id)) {
+      try {
+        log = E.parseReplayInput(await fetchReplay(id)).lines.join("\n");
+      } catch {
+      }
+      id = null;
+    }
+    if (!id && !log) {
+      left.push(chapterTitle(ch));
+      continue;
+    }
+    const study = saved ? { ...saved, meta: void 0, opened: void 0 } : ch.teams ? { sets: ch.teams } : void 0;
+    chapters.push({ ...ch.title ? { title: ch.title } : {}, study, ...id ? { id } : { log } });
+  }
+  $id("studyLink").value = location.origin + location.pathname + "#c=" + await pack({ rbv: 1, name: st.name, chapters });
+  $id("studyCopyMsg").textContent = left.length ? "Not included: " + left.join(", ") : "";
+  $id("studySharer").hidden = false;
+  $id("btnCopyStudyLink").focus();
+}
+async function openSharedStudy() {
+  const m = /^#c=([\w-]+)$/.exec(location.hash);
+  if (!m) throw new Error("Not a study link.");
+  const id = "s" + hash(m[1]);
+  if (!loadCollection(id)) {
+    const link = cleanStudyLink(await unpack(m[1]));
+    const texts = /* @__PURE__ */ new Map(), ids = [...new Set(link.chapters.map((ch) => ch.id).filter(Boolean))];
+    await Promise.all(Array.from({ length: 6 }, async () => {
+      while (ids.length) {
+        const rid = ids.shift();
+        try {
+          texts.set(rid, await fetchReplay(rid));
+        } catch {
+        }
+      }
+    }));
+    const chapters = [];
+    for (const ch of link.chapters) {
+      const text = ch.id ? texts.get(ch.id) : ch.log;
+      let rep;
+      try {
+        rep = E.parseReplayInput(text);
+      } catch {
+        continue;
+      }
+      const key = sharedKey(replayKey(rep), ch.study);
+      if (!CHAPTER_KEY.test(key) || chapters.some((c) => c.key === key)) continue;
+      const players2 = [1, 2].map((p) => (rep.lines.find((l) => l.startsWith(`|player|p${p}|`)) || "").split("|")[3] || "");
+      store("rbv:" + key, JSON.stringify({
+        ...cleanChapterStudy(ch.study),
+        meta: { format: rep.tier || rep.formatid, players: players2, ...ch.id ? { replayId: ch.id } : { log: rep.lines.join("\n") }, shared: true }
+      }));
+      const kept = cleanChapterStudy(ch.study);
+      chapters.push({ key, ...ch.title ? { title: ch.title } : {}, ...ch.id ? {} : { log: rep.lines.join("\n"), ...isFresh(rep) ? { teams: kept.sets } : {} } });
+    }
+    if (!chapters.length) throw new Error("Could not open the study (its replays may be private or deleted).");
+    saveCollection(id, { name: link.name, chapters, last: chapters[0].key, opened: Date.now(), shared: true });
+  }
+  return startOfStudy(id);
+}
+
+// source/app/landing.js
+function renderLanding() {
+  renderLandingPuzzles();
+  renderStudies();
+  renderRecent();
+  $id("openUrl").focus();
+}
+function wireLanding() {
+  $id("openForm").onsubmit = (e) => {
+    e.preventDefault();
+    const id = replayIdFrom($id("openUrl").value);
+    $id("openErr").textContent = id ? "" : "Not a replay link.";
+    if (id) visit(id);
+  };
+  $id("btnPasteLog").onclick = () => $id("btnLoad").click();
+  wireFormatMenu();
+  $id("freshForm").onsubmit = async (e) => {
+    e.preventDefault();
+    $id("freshErr").textContent = "";
+    try {
+      const rejected = await startFresh($id("freshFormat").value, [$id("freshTeam1").value, $id("freshTeam2").value]);
+      if (rejected) showRejected(rejected);
+    } catch (err) {
+      showPage("landing");
+      $id("freshErr").textContent = err.message || String(err);
+    }
+  };
+  $id("btnRejectedOk").onclick = () => {
+    $id("rejected").hidden = true;
+  };
+  $id("searchForm").onsubmit = (e) => {
+    e.preventDefault();
+    search();
+  };
+  $id("btnMore").onclick = () => search(lastResult);
+  fetch("stats/index.json").then((r) => r.json()).then((formats) => {
+    const d = document.createElement("datalist");
+    d.id = "dl-formats";
+    d.innerHTML = Object.keys(formats).map((f) => `<option value="${f}">`).join("");
+    document.body.appendChild(d);
+  }).catch(() => {
+  });
+}
+function showRejected(rejected) {
+  $id("rejectedText").innerHTML = rejected.map((r) => `<p><strong>${esc(r.team)}</strong><br>${esc(r.message)}</p>`).join("");
+  $id("rejected").hidden = false;
+  $id("btnRejectedOk").focus();
+}
+function wireFormatMenu() {
+  const button = $id("btnFormat"), menu = $id("formatMenu"), value = $id("freshFormat");
+  let sections = null;
+  const open = () => {
+    try {
+      return new Set(JSON.parse(stored("rb-format-open", "[]")));
+    } catch {
+      return /* @__PURE__ */ new Set();
+    }
+  };
+  const render2 = (query = "") => {
+    const q = query.trim().toLowerCase(), shown = open();
+    const current = sections.find((s) => s.formats.some((f) => f.id === value.value))?.section;
+    menu.innerHTML = `<input class="textbox" id="formatSearch" placeholder="Search" aria-label="Search formats" value="${esc(query)}">` + sections.map((s) => {
+      const formats = q ? s.formats.filter((f) => f.full.toLowerCase().includes(q) || f.id.includes(q.replace(/[^a-z0-9]/g, ""))) : s.formats;
+      if (!formats.length) return "";
+      const expanded = !!q || shown.has(s.section) || !shown.size && s.section === current;
+      return `<div class="rb-fsec"><button type="button" class="rb-fhead" data-sec="${esc(s.section)}" aria-expanded="${expanded}"><i class="fa fa-caret-${expanded ? "down" : "right"}" aria-hidden="true"></i>${esc(s.section)}<small>${formats.length}</small></button><div class="rb-fitems" ${expanded ? "" : "hidden"}>${formats.map((f) => `<button type="button" class="rb-fitem ${f.id === value.value ? "cur" : ""}" data-format="${esc(f.id)}" title="${esc(f.full)}">${esc(f.name)}</button>`).join("")}</div></div>`;
+    }).join("");
+    const search2 = $id("formatSearch");
+    search2.oninput = () => {
+      render2(search2.value);
+      const again = $id("formatSearch");
+      again.focus();
+      again.setSelectionRange(again.value.length, again.value.length);
+    };
+    for (const h of menu.querySelectorAll("[data-sec]")) h.onclick = () => {
+      const now = open();
+      if (!now.size && h.dataset.sec === current) now.add(current);
+      if (now.has(h.dataset.sec)) now.delete(h.dataset.sec);
+      else now.add(h.dataset.sec);
+      store("rb-format-open", JSON.stringify([...now]));
+      render2(search2.value);
+    };
+    for (const b of menu.querySelectorAll("[data-format]")) b.onclick = () => {
+      value.value = b.dataset.format;
+      $id("formatName").textContent = b.title;
+      close2();
+    };
+  };
+  const raise = (up) => button.closest(".rb-sheet")?.classList.toggle("rb-raised", up);
+  const close2 = () => {
+    menu.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    raise(false);
+  };
+  button.onclick = async (e) => {
+    e.stopPropagation();
+    if (!menu.hidden) {
+      close2();
+      return;
+    }
+    await S.ready;
+    sections || (sections = E.freshFormats());
+    render2();
+    menu.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    raise(true);
+    menu.querySelector(".rb-fitem.cur")?.scrollIntoView({ block: "nearest" });
+  };
+  menu.onclick = (e) => e.stopPropagation();
+  document.addEventListener("click", () => {
+    if (!menu.hidden) close2();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !menu.hidden) {
+      close2();
+      button.focus();
+    }
+  });
+}
+var ago = (ms) => {
+  const min = (Date.now() - ms) / 6e4;
+  if (min < 1) return "just now";
+  if (min < 60) return `${Math.floor(min)} min ago`;
+  if (min < 60 * 24) return `${Math.floor(min / 60)} h ago`;
+  return date(ms);
+};
+var date = (ms) => new Date(ms).toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" });
+function savedStudies() {
+  const out = [];
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k.startsWith("rbv:")) continue;
+      try {
+        const study = JSON.parse(localStorage.getItem(k));
+        out.push({ key: k.slice(4), meta: study.meta || {}, name: typeof study.name === "string" ? study.name : "", lines: Object.keys(study.nodes || {}).length, opened: study.opened || 0 });
+      } catch {
+      }
+    }
+  } catch {
+  }
+  return out.sort((a, b) => b.opened - a.opened);
+}
+var players = (list) => (list || []).map((p) => `<strong>${esc(p)}</strong>`).join(" vs. ");
+var entry = (key, details, who, end = "") => `<a class="blocklink" href="?r=${encodeURIComponent(key)}" data-visit="${esc(key)}"><span><small>${details}</small><br>${who}</span>${end}</a>`;
+var opensHere = (e) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1);
+var removeArmed2 = null;
+function renderRecent() {
+  const list = $id("recent");
+  const studies = savedStudies();
+  list.innerHTML = studies.length ? studies.map((s) => {
+    const lines = s.lines ? ` \xB7 ${s.lines} line${s.lines > 1 ? "s" : ""}` : "";
+    const details = `${esc(s.meta.format || s.key)}${s.name ? " \xB7 " + (s.meta.players || []).map(esc).join(" vs. ") : ""}`;
+    return entry(
+      s.key,
+      `${details}${s.meta.shared ? " \xB7 shared with you" : ""}${lines}${s.opened ? " \xB7 " + ago(s.opened) : ""}`,
+      s.name ? `<strong>${esc(s.name)}</strong>` : players(s.meta.players),
+      `<button class="rb-linkbtn" data-remove="${esc(s.key)}">${removeArmed2 === s.key ? "Remove for good?" : "Remove"}</button>`
+    );
+  }).join("") : `<p class="rb-dim">Nothing yet. <a href="?r=${SAMPLE}" data-visit="${SAMPLE}">Open a sample replay</a></p>`;
+  for (const link of list.querySelectorAll("[data-visit]")) link.onclick = (e) => {
+    if (e.target.closest("[data-remove]") || !opensHere(e)) return;
+    e.preventDefault();
+    visit(link.dataset.visit);
+  };
+  for (const b of list.querySelectorAll("[data-remove]")) b.onclick = (e) => {
+    e.preventDefault();
+    if (removeArmed2 === b.dataset.remove) {
+      unstore("rbv:" + b.dataset.remove);
+      removeArmed2 = null;
+      if (S.key === b.dataset.remove) S.key = "";
+    } else removeArmed2 = b.dataset.remove;
+    renderRecent();
+  };
+}
+var lastResult = null;
+async function search(after) {
+  const user = $id("searchUser").value.trim(), format = $id("searchFormat").value.trim();
+  const list = $id("searchResults"), err = $id("searchErr");
+  err.textContent = "";
+  if (!user && !format) {
+    err.textContent = "Enter a username or a format.";
+    return;
+  }
+  const q = new URLSearchParams();
+  if (user) q.set("user", user);
+  if (format) q.set("format", format);
+  if (after) q.set("before", after.uploadtime);
+  let found;
+  try {
+    const r = await fetch("https://replay.pokemonshowdown.com/search.json?" + q);
+    if (!r.ok) throw new Error();
+    found = await r.json();
+  } catch {
+    err.textContent = "Could not search replays.";
+    return;
+  }
+  const more = found.length > 50;
+  found = found.slice(0, 50);
+  lastResult = found[found.length - 1];
+  const entries = found.map((x) => entry(
+    x.id,
+    esc(x.format) + (x.rating ? ` \xB7 Rating: ${x.rating}` : ""),
+    players(x.players),
+    `<small>${date(x.uploadtime * 1e3)}</small>`
+  )).join("");
+  if (!after) list.innerHTML = "";
+  list.insertAdjacentHTML("beforeend", entries || `<p class="rb-dim">No replays found.</p>`);
+  list.hidden = false;
+  $id("searchMore").hidden = !more;
+  for (const link of list.querySelectorAll("[data-visit]")) link.onclick = (e) => {
+    if (!opensHere(e)) return;
+    e.preventDefault();
+    visit(link.dataset.visit);
+  };
+}
+
+// source/app/load.js
+var SAMPLE = "oumonotype-82345404";
+async function route() {
+  exitPuzzle();
+  let key = new URLSearchParams(location.search).get("r");
+  const shared = location.hash.startsWith("#s="), sharedChapters = location.hash.startsWith("#c="), inStudy = studyInAddress();
+  showPage(key || shared || sharedChapters || inStudy ? "viewer" : "landing");
+  if (!key && !shared && !sharedChapters && !inStudy) {
+    renderLanding();
+    return;
+  }
+  await S.ready;
+  try {
+    if (sharedChapters) key = await openSharedStudy();
+    else if (!key && !shared) key = startOfStudy(inStudy);
+    renderChapterBar(shared ? null : key);
+    if (shared) await openSharedLink();
+    else if (key !== S.key) await openKey(key);
+    renderChapterBar();
+  } catch (e) {
+    history.replaceState(null, "", location.pathname);
+    showPage("landing");
+    renderLanding();
+    $id("openErr").textContent = e.message || String(e);
+  }
+}
+function visit(key) {
+  history.pushState(null, "", "?r=" + encodeURIComponent(key));
+  route();
+}
+function showPage(page) {
+  $id("landing").hidden = page !== "landing";
+  $id("viewer").hidden = $id("viewerBtns").hidden = page !== "viewer";
+  document.body.dataset.page = page;
+  if (page === "landing") document.title = "Replay Study";
+}
+async function openKey(key) {
+  const saved = loadSaved(key), meta = saved?.meta || {}, kept = !saved && keptChapter(key);
+  if (meta.log) await loadText(meta.log, { key });
+  else if (kept) await loadText(kept.log, { key, known: kept.teams });
+  else {
+    const id = meta.replayId || key.split("~")[0];
+    await loadText(await fetchReplay(id), { replayId: id, key });
+  }
+}
+async function loadText(text, { shown = false, replayId = null, study = null, key = null, shared = false, known = null, ephemeral = false, hideFoeSets = false, puzzleSide = null, startTurn = null } = {}) {
+  const t = String(text || "").trim();
+  let exported = null;
+  if (t.startsWith("{")) {
+    try {
+      const j = JSON.parse(t);
+      if (j && j.rbv && j.log) exported = j;
+    } catch {
+    }
+  }
+  const rep = E.parseReplayInput(exported ? exported.log : t);
+  S.rep = rep;
+  S.replayId = replayId;
+  S.ephemeral = !!ephemeral;
+  S.key = key || replayKey(rep);
+  S.lines.clear();
+  S.replayPos.clear();
+  S.realDice.clear();
+  S.stats = await fetchStats(rep.formatid);
+  S.cbEnd = E.clientAt(rep, rep.lastTurn + 1);
+  const foeSide = hideFoeSets && (puzzleSide === 0 || puzzleSide === 1) ? 1 - puzzleSide : -1;
+  S.base = E.revealedTeams(rep).map((team, si) => team.map((k) => E.suggestSet(k, si === foeSide ? null : S.stats, rep.gen)));
+  const raw = study || exported?.study || (ephemeral ? null : loadSaved(S.key));
+  const full = known || isFresh(rep) && raw?.sets;
+  if (full) S.base = S.base.map((side, si) => side.map((b) => {
+    const s = (full[si] || []).find((x) => x && x.name === b.name);
+    return s ? { ...b, ...s, pasted: true, fixed: { moves: s.moves.filter(Boolean), item: true, ability: true, tera: true } } : b;
+  }));
+  S.study = cleanStudy(raw || newStudy(), S.base);
+  const was = S.study.meta || {};
+  S.study.meta = {
+    format: rep.tier || rep.formatid,
+    players: [S.cbEnd.p1.name, S.cbEnd.p2.name],
+    ...replayId ? { replayId } : { log: rep.lines.join("\n") },
+    ...shared || was.shared ? { shared: true } : {}
+  };
+  S.study.opened = Date.now();
+  save();
+  document.title = `${S.study.name || S.study.meta.players.join(" vs. ")} - Replay Study`;
+  clearPicks();
+  S.err = "";
+  if (!shown) S.psMode = "";
+  S.cur = "";
+  go(Number.isInteger(startTurn) ? "r" + startTurn : full && rep.lastTurn >= 1 ? "r1" : "r0");
+}
+async function startFresh(format, teamTexts) {
+  const validator = import("./validator.js");
+  validator.catch(() => {
+  });
+  await S.ready;
+  const texts = await Promise.all(teamTexts.map((t) => pasteText(t)));
+  const teams = texts.map((t, si) => {
+    const sets2 = E.parseTeam(t);
+    if (!sets2.length) throw new Error(`Team ${si + 1}: no Pok\xE9mon found.`);
+    return sets2;
+  });
+  const formatid = String(format || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "") || "gen9ou";
+  const rejected = (await validator).rejections(formatid, texts).map((message, si) => message && { team: `Team ${si + 1}`, message }).filter(Boolean);
+  if (rejected.length) return rejected;
+  const { log, sets } = E.freshBattle(formatid, teams);
+  showPage("viewer");
+  await loadText(log, { known: sets });
+  history.pushState(null, "", "?r=" + encodeURIComponent(S.key));
+  renderChapterBar();
+}
+var replayKey = (rep) => rep.meta.id || "log-" + hash(rep.lines.slice(0, 40).join("\n") + rep.lines.length);
+var statsIndex = null;
+async function fetchStats(formatid) {
+  try {
+    statsIndex || (statsIndex = fetch("stats/index.json").then((r2) => r2.json()));
+    const id = E.statsFormat(formatid, await statsIndex);
+    if (!id) return null;
+    const r = await fetch("stats/" + id + ".json");
+    return r.ok ? await r.json() : null;
+  } catch {
+    statsIndex = null;
+    return null;
+  }
+}
+function replayIdFrom(s) {
+  const m = String(s || "").trim().replace(/[?#].*$/, "").replace(/\.(json|log|html)$/, "").match(/^(?:https?:\/\/)?(?:replay\.pokemonshowdown\.com|psim\.us\/r)\/([a-z0-9-]+)$/i);
+  return m ? m[1] : null;
+}
+async function fetchReplay(id) {
+  const r = await fetch(`https://replay.pokemonshowdown.com/${id}.json`);
+  if (!r.ok) throw new Error(r.status === 404 ? "Replay not found (it may be private or deleted)." : `Could not load the replay (${r.status}).`);
+  return r.text();
+}
+var shareable = () => ({ ...S.study, meta: void 0, opened: void 0 });
+async function shareLink() {
+  const byId = S.replayId && !/pw$/.test(S.replayId);
+  const payload = { rbv: 1, study: shareable(), ...byId ? { id: S.replayId } : { log: S.rep.lines.join("\n") } };
+  const stream = new Blob([JSON.stringify(payload)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
+  let binary = "";
+  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
+  const data = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return location.origin + location.pathname + "#s=" + data;
+}
+async function openSharedLink() {
+  const m = /^#s=([\w-]+)$/.exec(location.hash);
+  if (!m) return;
+  const binary = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
+  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  const payload = JSON.parse(await new Response(stream).text());
+  const text = payload.id ? await fetchReplay(payload.id) : payload.log;
+  const key = sharedKey(replayKey(E.parseReplayInput(text)), payload.study);
+  await loadText(text, { replayId: payload.id || null, study: payload.study, key, shared: true });
+  history.replaceState(null, "", "?r=" + encodeURIComponent(S.key));
+}
+function sharedKey(own, study) {
+  const mine = loadSaved(own);
+  const hasWork = (s) => s && (Object.keys(s.nodes || {}).length || Object.values(s.notes || {}).some((n) => n?.comment || n?.glyph));
+  return hasWork(mine) && JSON.stringify(mine.nodes) !== JSON.stringify(study?.nodes) ? own + "~" + hash(JSON.stringify(study || {})) : own;
+}
+function wireDialogs() {
+  const loader = $id("loader"), sharer = $id("sharer");
+  $id("btnLoad").onclick = () => {
+    loader.hidden = false;
+    $id("loadErr").textContent = "";
+    $id("replayUrl").focus();
+  };
+  $id("btnShare").onclick = async () => {
+    $id("exportBox").value = JSON.stringify({ rbv: 1, log: S.rep.lines.join("\n"), study: shareable() });
+    $id("shareLink").value = await shareLink();
+    $id("copyMsg").textContent = "";
+    sharer.hidden = false;
+    $id("btnCopyLink").focus();
+  };
+  $id("fileIn").onchange = async () => {
+    const f = $id("fileIn").files[0];
+    if (f) $id("pasteBox").value = await f.text();
+  };
+  $id("btnDoLoad").onclick = () => loadFrom(async () => {
+    const id = replayIdFrom($id("replayUrl").value) || replayIdFrom($id("pasteBox").value);
+    return id ? { text: await fetchReplay(id), replayId: id } : { text: $id("pasteBox").value };
+  });
+  $id("replayUrl").onkeydown = (e) => {
+    if (e.key === "Enter") $id("btnDoLoad").click();
+  };
+  $id("btnSample").onclick = () => {
+    $id("loader").hidden = true;
+    visit(SAMPLE);
+  };
+  $id("btnCancel").onclick = () => {
+    loader.hidden = true;
+  };
+  const copy = async (box, done) => {
+    try {
+      await navigator.clipboard.writeText(box.value);
+      $id("copyMsg").textContent = done;
+    } catch {
+      box.select();
+      $id("copyMsg").textContent = "Press Ctrl+C to copy";
+    }
+  };
+  $id("btnCopyLink").onclick = () => copy($id("shareLink"), "Link copied");
+  $id("btnCopy").onclick = () => copy($id("exportBox"), "Text copied");
+  $id("btnCloseShare").onclick = () => {
+    sharer.hidden = true;
+  };
+  for (const modal of [loader, sharer, $id("importer"), $id("rejected")]) {
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) modal.hidden = true;
+    });
+    modal.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") modal.hidden = true;
+    });
+  }
+}
+async function loadFrom(get) {
+  $id("loadErr").textContent = "";
+  const wasLanding = !$id("landing").hidden;
+  try {
+    const { text, replayId } = await get();
+    await S.ready;
+    E.parseReplayInput(text.trim().startsWith("{") ? JSON.parse(text).log || text : text);
+    showPage("viewer");
+    await loadText(text, { replayId });
+    history.pushState(null, "", "?r=" + encodeURIComponent(S.key));
+    renderChapterBar();
+    $id("loader").hidden = true;
+    $id("pasteBox").value = "";
+    $id("replayUrl").value = "";
+  } catch (e) {
+    if (wasLanding) showPage("landing");
+    $id("loadErr").textContent = e.message || String(e);
+  }
+}
+
+// source/app/puzzle-logic.js
+var PUZZLE_MODES = [
+  { id: "ots_forced_win", name: "Forced Win (OTS)", short: "Forced Win", desc: "Open team sheets: find the unique line that forces a win without hax." },
+  { id: "cts_cover_all_sets", name: "Cover All Sets (CTS)", short: "Cover All Sets", desc: "Closed team sheets: find the line that wins across all plausible opponent sets." },
+  { id: "play_to_outs", name: "Play to Your Outs", short: "Play to Outs", desc: "Losing position: maximize your real-RNG survival and hax win equity." }
+];
+var MODE_IDS = new Set(PUZZLE_MODES.map((m) => m.id));
+var DIFFICULTIES = ["Easy", "Medium", "Hard", "Master"];
+var PLUS_SPE_NATURES = /* @__PURE__ */ new Set(["timid", "hasty", "jolly", "naive"]);
+var MINUS_SPE_NATURES = /* @__PURE__ */ new Set(["brave", "relaxed", "quiet", "sassy"]);
+var HALF_SPE_ITEMS = /* @__PURE__ */ new Set([
+  "ironball",
+  "machobrace",
+  "powerbracer",
+  "powerbelt",
+  "powerlens",
+  "powerband",
+  "poweranklet",
+  "powerweight"
+]);
+var LOCK_IN_TIERS = /* @__PURE__ */ new Set(["lock it in", "best line", "clean win", "crit-proof"]);
+var toID = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+var nameOf2 = (ident) => String(ident || "").replace(/^p\d[a-d]?: /, "");
+function computeEffectiveSpeed({
+  baseSpe = 0,
+  storedSpe = null,
+  ev = 0,
+  iv = 31,
+  level = 100,
+  nature = "",
+  boost = 0,
+  item = "",
+  ability = "",
+  status = "",
+  protoQuarkSpe = false,
+  tailwind = false,
+  weather = "",
+  terrain = "",
+  unburdenActive = false
+} = {}) {
+  let rawSpe;
+  if (typeof storedSpe === "number" && Number.isFinite(storedSpe) && storedSpe > 0) {
+    rawSpe = Math.floor(storedSpe);
+  } else {
+    const base = Math.max(1, Number(baseSpe) || 0);
+    const evNum = Math.max(0, Math.min(252, Number(ev) || 0));
+    const ivRaw = iv !== null && iv !== "" && Number.isFinite(Number(iv)) ? Number(iv) : 31;
+    const ivNum = Math.max(0, Math.min(31, ivRaw));
+    const lvl = Math.max(1, Math.min(100, Number(level) || 100));
+    rawSpe = Math.floor((2 * base + ivNum + Math.floor(evNum / 4)) * lvl / 100) + 5;
+    const natId = toID(nature);
+    if (PLUS_SPE_NATURES.has(natId)) rawSpe = Math.floor(rawSpe * 1.1);
+    else if (MINUS_SPE_NATURES.has(natId)) rawSpe = Math.floor(rawSpe * 0.9);
+  }
+  const stage = Math.max(-6, Math.min(6, Math.trunc(Number(boost) || 0)));
+  let effSpe = rawSpe;
+  if (stage > 0) effSpe = Math.floor(effSpe * (2 + stage) / 2);
+  else if (stage < 0) effSpe = Math.floor(effSpe * 2 / (2 - stage));
+  const tags = [];
+  if (stage !== 0) tags.push((stage > 0 ? "+" : "") + stage);
+  const itemId = toID(item);
+  const abilId = toID(ability);
+  const statusId = toID(status);
+  const weatherId = toID(weather);
+  const terrainId = toID(terrain);
+  if (protoQuarkSpe) {
+    effSpe = Math.floor(effSpe * 1.5);
+    const tag = typeof protoQuarkSpe === "string" && protoQuarkSpe.trim() ? protoQuarkSpe.trim() : abilId === "quarkdrive" ? "QD" : abilId === "protosynthesis" ? "Proto" : "Boost";
+    tags.push(tag);
+  }
+  if (itemId === "choicescarf") {
+    effSpe = Math.floor(effSpe * 1.5);
+  } else if (HALF_SPE_ITEMS.has(itemId)) {
+    effSpe = Math.floor(effSpe * 0.5);
+  }
+  if (abilId === "quickfeet" && statusId) {
+    effSpe = Math.floor(effSpe * 1.5);
+    tags.push("QF");
+  }
+  if (abilId === "swiftswim" && (weatherId === "raindance" || weatherId === "primordialsea") || abilId === "chlorophyll" && (weatherId === "sunnyday" || weatherId === "desolateland") || abilId === "sandrush" && weatherId === "sandstorm" || abilId === "slushrush" && (weatherId === "snow" || weatherId === "snowscape" || weatherId === "hail") || abilId === "surgesurfer" && terrainId === "electricterrain") {
+    effSpe *= 2;
+    tags.push("2x");
+  }
+  if (abilId === "unburden" && unburdenActive) {
+    effSpe *= 2;
+    tags.push("Unb");
+  }
+  if (tailwind) {
+    effSpe *= 2;
+    tags.push("TW");
+  }
+  if (statusId === "par" && abilId !== "quickfeet") {
+    effSpe = Math.floor(effSpe * 0.5);
+    tags.push("PAR");
+  }
+  return { rawSpe, effSpe, boost: stage, tags };
+}
+function formatSpeedBadge(speedInfo) {
+  if (!speedInfo || !Number.isFinite(speedInfo.effSpe)) return "";
+  const suffix = speedInfo.tags?.length ? ` (${speedInfo.tags.join(", ")})` : "";
+  return `Spe ${speedInfo.effSpe}${suffix}`;
+}
+function formatEloBadge(elo) {
+  if (typeof elo === "number" && Number.isFinite(elo) && elo > 0) return `Elo ${Math.round(elo)}`;
+  if (typeof elo === "string" && elo.trim()) {
+    const s = elo.trim();
+    return /^elo\b/i.test(s) ? s : `Elo ${s}`;
+  }
+  return "";
+}
+function normalizePct(pctVal, probVal) {
+  if (typeof pctVal === "number" && Number.isFinite(pctVal)) return pctVal;
+  if (typeof probVal === "number" && Number.isFinite(probVal)) return probVal <= 1 ? probVal * 100 : probVal;
+  return null;
+}
+function normalizeCanonicalAction(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const a = raw.act || raw.action || raw;
+  const kind = a.kind === "switch" ? "switch" : a.kind === "move" ? "move" : a.species && !a.id && !a.move ? "switch" : "move";
+  if (kind === "move") {
+    const id = toID(a.id || a.move || a.name);
+    if (!id) return null;
+    const gimmick = a.gimmick ? String(a.gimmick) : a.tera ? "terastallize" : a.mega ? "mega" : a.dynamax ? "dynamax" : a.zmove ? "zmove" : "";
+    const out2 = { kind: "move", id, tera: gimmick === "terastallize" };
+    if (gimmick) out2.gimmick = gimmick;
+    if (a.name) out2.name = String(a.name);
+    if (Number.isInteger(a.target)) out2.target = a.target;
+    return out2;
+  }
+  const species = String(a.species || a.name || "").trim();
+  if (!species) return null;
+  const out = { kind: "switch", species };
+  if (a.name) out.name = String(a.name);
+  return out;
+}
+function formatCanonicalAction(raw) {
+  const a = normalizeCanonicalAction(raw);
+  if (!a) return "?";
+  if (a.kind === "switch") return `Switch \u2192 ${a.name || a.species}`;
+  const base = a.name || a.id;
+  const extra = a.tera || a.gimmick === "terastallize" ? " + Tera" : a.gimmick ? " + " + a.gimmick : "";
+  return base + extra;
+}
+function canonicalActionsMatch(aRaw, bRaw) {
+  const a = normalizeCanonicalAction(aRaw);
+  const b = normalizeCanonicalAction(bRaw);
+  if (!a || !b || a.kind !== b.kind) return false;
+  if (a.kind === "move") {
+    if (a.id !== b.id) return false;
+    const ga = a.gimmick || (a.tera ? "terastallize" : "");
+    const gb = b.gimmick || (b.tera ? "terastallize" : "");
+    return ga === gb;
+  }
+  const aIds = new Set([toID(a.species), toID(a.name)].filter(Boolean));
+  const bIds = new Set([toID(b.species), toID(b.name)].filter(Boolean));
+  for (const id of aIds) if (bIds.has(id)) return true;
+  return false;
+}
+function resolveCanonicalAction(rawAct, req, place = 0) {
+  const act = normalizeCanonicalAction(rawAct);
+  if (!act) return { ok: false, error: "Invalid canonical action" };
+  if (!req || req.wait) return { ok: false, error: "Side has no active request" };
+  if (act.kind === "move") {
+    const slot2 = req.active?.[place];
+    if (!slot2 || !Array.isArray(slot2.moves)) return { ok: false, error: "No active move choices" };
+    const idx2 = slot2.moves.findIndex((m2) => toID(m2.id || m2.move) === act.id);
+    if (idx2 < 0) return { ok: false, error: `Move "${act.name || act.id}" not found in active request` };
+    const m = slot2.moves[idx2];
+    if (m.disabled || m.pp === 0) return { ok: false, error: `Move "${m.move || act.id}" is disabled or out of PP` };
+    const gimmick = act.gimmick || (act.tera ? "terastallize" : "");
+    if (gimmick === "terastallize" && !slot2.canTerastallize) {
+      return { ok: false, error: "Terastallize is not available for this active Pok\xE9mon" };
+    }
+    const basePick = `move ${idx2 + 1}` + (Number.isInteger(act.target) ? ` ${act.target}` : "");
+    const choice = gimmick ? `${basePick} ${gimmick}` : basePick;
+    return { ok: true, choice, pick: basePick, gimmick, index: idx2 + 1, label: m.move + (gimmick === "terastallize" ? " + Tera" : "") };
+  }
+  const team = req.side?.pokemon;
+  if (!Array.isArray(team) || !team.length) return { ok: false, error: "No side team in request" };
+  const wantSpecies = toID(act.species);
+  const wantName = toID(act.name || act.species);
+  const isLegal = (p) => !p.active && !/fnt/.test(String(p.condition || ""));
+  const matches = (p) => {
+    const detSpecies = String(p.details || "").split(",")[0];
+    const pSpecId = toID(detSpecies);
+    const pNameId = toID(nameOf2(p.ident));
+    return pSpecId === wantSpecies || pNameId === wantName || pSpecId === wantName || pNameId === wantSpecies;
+  };
+  let idx = team.findIndex((p) => isLegal(p) && matches(p));
+  if (idx < 0) {
+    idx = team.findIndex((p) => {
+      if (!isLegal(p)) return false;
+      const pSpecId = toID(String(p.details || "").split(",")[0]);
+      return pSpecId.startsWith(wantSpecies) || wantSpecies.startsWith(pSpecId);
+    });
+  }
+  if (idx < 0) return { ok: false, error: `Legal switch target "${act.species}" not found in active request` };
+  const targetMon = team[idx];
+  const pick = `switch ${idx + 1}`;
+  return { ok: true, choice: pick, pick, gimmick: "", index: idx + 1, label: `Switch \u2192 ${nameOf2(targetMon.ident)}` };
+}
+function choiceToCanonical(pick, gimmick, req, place = 0) {
+  if (!pick || !req) return null;
+  const [kind, nStr] = String(pick).trim().split(/\s+/);
+  const n = +nStr;
+  if (!Number.isInteger(n) || n < 1) return null;
+  if (kind === "move") {
+    const m = req.active?.[place]?.moves?.[n - 1];
+    if (!m) return null;
+    const g = gimmick || "";
+    const out = { kind: "move", id: toID(m.id || m.move), name: m.move, tera: g === "terastallize" };
+    if (g) out.gimmick = g;
+    return out;
+  }
+  if (kind === "switch") {
+    const p = req.side?.pokemon?.[n - 1];
+    if (!p) return null;
+    const species = String(p.details || "").split(",")[0].trim();
+    return { kind: "switch", species, name: nameOf2(p.ident) };
+  }
+  return null;
+}
+function gradeAction(userCanonical, actions, expectedAct = null, opts = {}) {
+  const user = normalizeCanonicalAction(userCanonical);
+  const list = Array.isArray(actions) ? actions : [];
+  if (list.length) {
+    const bestWinPct = Math.max(...list.map((a) => a.winPct));
+    const bestAction = list.find((a) => a.winPct === bestWinPct) || list[0];
+    const matched = user ? list.find((a) => canonicalActionsMatch(user, a.act)) : null;
+    const winPct = matched ? matched.winPct : 0;
+    const regretPct = matched ? typeof matched.regretPct === "number" && Number.isFinite(matched.regretPct) ? matched.regretPct : Math.max(0, bestWinPct - matched.winPct) : 100;
+    const roundedRegret = Math.round(regretPct * 10) / 10;
+    const tierKey = String(opts?.tier || "").trim().toLowerCase();
+    const isLockInContext = LOCK_IN_TIERS.has(tierKey) || !tierKey && opts?.mode === "ots_forced_win";
+    if (regretPct <= 2) {
+      return { tier: "best", label: "Best move", isLockInNearMiss: false, regretPct: roundedRegret, winPct, bestWinPct, matchedAction: matched || null, bestAction };
+    }
+    if (isLockInContext && matched && bestWinPct >= 95 && winPct >= 80) {
+      return {
+        tier: "good",
+        label: `Good (${winPct.toFixed(1)}%) \u2014 can you lock in ${bestWinPct.toFixed(1)}%?`,
+        isLockInNearMiss: true,
+        regretPct: roundedRegret,
+        winPct,
+        bestWinPct,
+        matchedAction: matched,
+        bestAction
+      };
+    }
+    const tier = regretPct <= 8 ? "good" : "blunder";
+    const label2 = tier === "good" ? "Good (inaccuracy)" : "Blunder";
+    return { tier, label: label2, isLockInNearMiss: false, regretPct: roundedRegret, winPct, bestWinPct, matchedAction: matched || null, bestAction };
+  }
+  if (expectedAct) {
+    const ok = !!user && canonicalActionsMatch(user, expectedAct);
+    return {
+      tier: ok ? "best" : "blunder",
+      label: ok ? "Best move" : "Blunder",
+      isLockInNearMiss: false,
+      regretPct: ok ? 0 : 100,
+      winPct: ok ? 100 : 0,
+      bestWinPct: 100,
+      matchedAction: null,
+      bestAction: { act: normalizeCanonicalAction(expectedAct), label: formatCanonicalAction(expectedAct), winPct: 100, regretPct: 0 }
+    };
+  }
+  return { tier: "blunder", label: "Unknown", isLockInNearMiss: false, regretPct: 100, winPct: 0, bestWinPct: 0, matchedAction: null, bestAction: null };
+}
+function selectDisplayedActions(actions, userChoice = null, { showAll = false, maxTraps = 2 } = {}) {
+  const list = Array.isArray(actions) ? actions : [];
+  const totalCount = list.length;
+  if (!totalCount) return { rows: [], hiddenCount: 0, trimmedCount: 0, totalCount: 0 };
+  const keep = /* @__PURE__ */ new Set();
+  list.forEach((a, i) => {
+    if (a.isBest || a.regretPct <= 2) keep.add(i);
+  });
+  if (!keep.size) keep.add(0);
+  let trapsAdded = 0;
+  for (let i = 0; i < list.length && trapsAdded < maxTraps; i++) {
+    if (!keep.has(i) && list[i].isTrap) {
+      keep.add(i);
+      trapsAdded++;
+    }
+  }
+  if (trapsAdded === 0) {
+    for (let i = 0; i < list.length && trapsAdded < Math.min(maxTraps, 2); i++) {
+      if (!keep.has(i)) {
+        keep.add(i);
+        trapsAdded++;
+      }
+    }
+  }
+  if (userChoice) {
+    const mineIdx = list.findIndex((a) => canonicalActionsMatch(userChoice, a.act));
+    if (mineIdx >= 0) keep.add(mineIdx);
+  }
+  const trimmedCount = keep.size;
+  const rows = showAll ? list.map((action, idx) => ({ action, idx })) : [...keep].sort((a, b) => a - b).map((idx) => ({ action: list[idx], idx }));
+  const hiddenCount = Math.max(0, totalCount - trimmedCount);
+  return { rows, hiddenCount, trimmedCount, totalCount };
+}
+function buildSolutionLine(pz) {
+  if (!pz) return { steps: [], followUpStartIdx: -1 };
+  let basePv = Array.isArray(pz.pv) && pz.pv.length ? pz.pv : [];
+  if (!basePv.length) {
+    const best = (pz.actions || []).find((a) => a.isBest) || pz.actions?.[0];
+    if (best?.line?.length) basePv = best.line;
+    else if (best?.oppAct) {
+      basePv = [{ turn: pz.puzzleTurn, requestState: "move", myAct: best.act, oppAct: best.oppAct, seed: [11, 22, 33, 44], forced: [] }];
+    }
+  }
+  const followUp = Array.isArray(pz.followUp) ? pz.followUp : [];
+  const steps = [
+    ...basePv.map((s) => ({ ...s, phase: "pv" })),
+    ...followUp.map((s) => ({ ...s, phase: "followUp" }))
+  ];
+  const followUpStartIdx = followUp.length ? basePv.length : -1;
+  return { steps, followUpStartIdx };
+}
+function buildActionLine(actRow, pz) {
+  if (!actRow || !pz) return { steps: [], followUpStartIdx: -1 };
+  if (actRow.isBest && ((pz.pv?.length || 0) > 0 || (pz.followUp?.length || 0) > 0)) {
+    return buildSolutionLine(pz);
+  }
+  if (Array.isArray(actRow.line) && actRow.line.length) {
+    return { steps: actRow.line.map((s) => ({ ...s, phase: "refutation" })), followUpStartIdx: -1 };
+  }
+  if (actRow.oppAct) {
+    return {
+      steps: [{
+        turn: pz.puzzleTurn,
+        requestState: "move",
+        myAct: actRow.act,
+        oppAct: actRow.oppAct,
+        seed: [11, 22, 33, 44],
+        forced: [],
+        phase: "refutation"
+      }],
+      followUpStartIdx: -1
+    };
+  }
+  return { steps: [], followUpStartIdx: -1 };
+}
+function canPlayUnsolvedRefutation(pz, ps, matchedAction) {
+  if (!pz || !ps || ps.solved || pz.hideFoeSets) return false;
+  if ((ps.stepIdx || 0) !== 0) return false;
+  if (!matchedAction) return false;
+  return buildActionLine(matchedAction, pz).steps.length > 0;
+}
+function shouldRevealSpoilersBeforeStep(pz, stepIdx = 0) {
+  if (!pz || !pz.hideFoeSets || !pz.spoilerSets) return false;
+  const pv = Array.isArray(pz.pv) ? pz.pv : [];
+  return !pv.slice(stepIdx + 1).some((s) => !!s?.myAct);
+}
+function getAntiSpoilerState(puzzleState) {
+  if (!puzzleState || puzzleState.solved) {
+    return {
+      active: false,
+      hideOppPicker: false,
+      hideFoeCalcs: false,
+      hideFoeTooltips: false,
+      lockFoeTeams: false,
+      lockEdit: false,
+      lockDice: false
+    };
+  }
+  const hideFoe = !!puzzleState.puzzle?.hideFoeSets;
+  return {
+    active: true,
+    hideOppPicker: true,
+    hideFoeCalcs: hideFoe,
+    hideFoeTooltips: hideFoe,
+    lockFoeTeams: hideFoe,
+    lockEdit: true,
+    lockDice: true
+  };
+}
+function mergeSpoilerSets(currentSets, spoilerSets, foeSide) {
+  if (!Array.isArray(currentSets) || currentSets.length !== 2 || !Array.isArray(spoilerSets)) return currentSets;
+  const next = currentSets.map((side) => side.map((s) => ({ ...s })));
+  const applySide = (si, incoming) => {
+    if (!Array.isArray(incoming)) return;
+    next[si] = next[si].map((cur, k) => {
+      const s = incoming.find((x) => x && cur && x.name && x.name === cur.name) || incoming[k];
+      if (!s || typeof s !== "object") return cur;
+      const merged = { ...cur, ...s, pasted: true };
+      if (Array.isArray(s.moves)) merged.fixed = { moves: s.moves.filter(Boolean), item: true, ability: true, tera: true };
+      return merged;
+    });
+  };
+  if (spoilerSets.length === 2 && (Array.isArray(spoilerSets[0]) || Array.isArray(spoilerSets[1]))) {
+    applySide(0, spoilerSets[0]);
+    applySide(1, spoilerSets[1]);
+  } else {
+    applySide(foeSide, spoilerSets);
+  }
+  return next;
+}
+function normalizeStep(step2, defaultTurn) {
+  return {
+    turn: Number.isInteger(step2?.turn) ? step2.turn : defaultTurn,
+    requestState: step2?.requestState === "switch" ? "switch" : "move",
+    myAct: step2?.myAct ? normalizeCanonicalAction(step2.myAct) : null,
+    oppAct: step2?.oppAct ? normalizeCanonicalAction(step2.oppAct) : null,
+    seed: Array.isArray(step2?.seed) && step2.seed.length === 4 ? step2.seed.map(Number) : [1, 2, 3, 4],
+    forced: Array.isArray(step2?.forced) ? step2.forced.filter((f) => f && typeof f.key === "string" && f.value !== void 0) : [],
+    ...step2?.label ? { label: String(step2.label) } : {},
+    ...Array.isArray(step2?.actions) ? {
+      actions: step2.actions.map((a) => {
+        const act = normalizeCanonicalAction(a);
+        const winPct = normalizePct(a?.winPct, a?.pWin ?? a?.winProb);
+        return act && winPct !== null ? { act, label: a.label || formatCanonicalAction(act), winPct: Math.round(winPct * 10) / 10, ...typeof a.regretPct === "number" ? { regretPct: a.regretPct } : {} } : null;
+      }).filter(Boolean)
+    } : {}
+  };
+}
+function normalizeEloValue(v) {
+  if (typeof v === "number" && Number.isFinite(v) && v > 0) return Math.round(v);
+  if (typeof v === "string" && v.trim()) return v.trim();
+  return null;
+}
+function normalizePuzzle(raw, idx = 0) {
+  const errors = [];
+  if (!raw || typeof raw !== "object") return { ok: false, errors: [`Puzzle #${idx + 1}: not an object`] };
+  const id = String(raw.id || `pz-${idx + 1}`);
+  const mode = MODE_IDS.has(raw.mode) ? raw.mode : "ots_forced_win";
+  if (raw.mode && !MODE_IDS.has(raw.mode)) errors.push(`${id}: unknown mode "${raw.mode}"`);
+  const side = raw.side === "p2" ? "p2" : "p1";
+  const mySide = side === "p2" ? 1 : 0;
+  const puzzleTurn = Number.isInteger(raw.puzzleTurn) && raw.puzzleTurn >= 1 ? raw.puzzleTurn : null;
+  if (!puzzleTurn) errors.push(`${id}: invalid puzzleTurn`);
+  const rep = raw.replay;
+  if (!rep || typeof rep !== "object" || typeof rep.log !== "string" || !rep.log.trim()) {
+    errors.push(`${id}: missing replay.log`);
+  } else if (puzzleTurn) {
+    const lines = rep.log.split(/\r?\n/);
+    const hasTurn = lines.some((l) => l.trim() === `|turn|${puzzleTurn}`);
+    const hasNext = lines.some((l) => l.trim() === `|turn|${puzzleTurn + 1}`);
+    if (!hasTurn) errors.push(`${id}: replay.log missing |turn|${puzzleTurn}`);
+    if (hasNext) errors.push(`${id}: replay.log leaks post-turn lines (contains |turn|${puzzleTurn + 1})`);
+  }
+  const sets = Array.isArray(raw.sets) && raw.sets.length === 2 ? raw.sets : null;
+  if (!sets) errors.push(`${id}: sets must be a 2-element [p1Sets, p2Sets] array`);
+  const rawActions = Array.isArray(raw.actions) ? raw.actions : [];
+  const actions = [];
+  for (const a of rawActions) {
+    const act = normalizeCanonicalAction(a);
+    const winPct = normalizePct(a?.winPct, a?.pWin ?? a?.winProb);
+    if (!act || winPct === null) continue;
+    const minWinPct = normalizePct(a?.minWinPct, a?.pWinMin);
+    const policyPct = normalizePct(a?.policyPct, a?.pi ?? a?.prior);
+    const oppAct = a?.oppAct ? normalizeCanonicalAction(a.oppAct) : null;
+    const line = Array.isArray(a?.line) ? a.line.map((step2) => normalizeStep(step2, puzzleTurn)) : null;
+    actions.push({
+      act,
+      label: a.label ? String(a.label) : formatCanonicalAction(act),
+      winPct: Math.round(winPct * 10) / 10,
+      ...minWinPct !== null ? { minWinPct: Math.round(minWinPct * 10) / 10 } : {},
+      ...typeof a.regretPct === "number" && Number.isFinite(a.regretPct) ? { regretPct: Math.round(a.regretPct * 10) / 10 } : {},
+      ...policyPct !== null ? { policyPct: Math.round(policyPct * 10) / 10 } : {},
+      ...oppAct ? { oppAct } : {},
+      ...line?.length ? { line } : {},
+      ...a.isBest ? { isBest: true } : {},
+      ...a.isTrap ? { isTrap: true } : {}
+    });
+  }
+  if (!actions.length) errors.push(`${id}: must include at least one valid canonical action`);
+  else {
+    actions.sort((a, b) => b.winPct - a.winPct);
+    const best = actions[0].winPct;
+    for (const a of actions) {
+      if (a.regretPct === void 0) a.regretPct = Math.round(Math.max(0, best - a.winPct) * 10) / 10;
+    }
+  }
+  const pv = Array.isArray(raw.pv) ? raw.pv.map((step2) => normalizeStep(step2, puzzleTurn)) : [];
+  const followUp = Array.isArray(raw.followUp) ? raw.followUp.map((step2) => normalizeStep(step2, puzzleTurn)) : [];
+  const difficulty = DIFFICULTIES.includes(raw.difficulty) ? raw.difficulty : "Medium";
+  const tier = String(raw.tier || "").trim();
+  const themes = Array.isArray(raw.themes) ? raw.themes.map(String).filter(Boolean) : [];
+  const hideFoeSets = typeof raw.hideFoeSets === "boolean" ? raw.hideFoeSets : mode === "cts_cover_all_sets";
+  const humanAct = raw.humanAct ? normalizeCanonicalAction(raw.humanAct) : null;
+  const humanActLabel = raw.humanActLabel ? String(raw.humanActLabel).trim() : humanAct ? formatCanonicalAction(humanAct) : "";
+  const isTournament = Boolean(raw.isTournament);
+  const elo = normalizeEloValue(raw.elo);
+  const oppElo = normalizeEloValue(raw.oppElo);
+  if (errors.length) return { ok: false, errors };
+  return {
+    ok: true,
+    errors: [],
+    puzzle: {
+      id,
+      mode,
+      tier,
+      themes,
+      difficulty,
+      isTournament,
+      ...elo !== null ? { elo } : {},
+      ...oppElo !== null ? { oppElo } : {},
+      title: String(raw.title || "").trim(),
+      prompt: String(raw.prompt || "").trim(),
+      side,
+      mySide,
+      puzzleTurn,
+      hideFoeSets,
+      replay: {
+        id: String(rep.id || id),
+        format: String(rep.format || "[Gen 9] OU"),
+        formatid: String(rep.formatid || "gen9ou"),
+        players: Array.isArray(rep.players) && rep.players.length === 2 ? rep.players.map(String) : side === "p2" ? ["Opponent", "You"] : ["You", "Opponent"],
+        log: rep.log
+      },
+      sets,
+      spoilerSets: raw.spoilerSets || null,
+      actions,
+      pv,
+      followUp,
+      ...humanAct ? { humanAct } : {},
+      ...humanActLabel ? { humanActLabel } : {},
+      worldBreakdown: Array.isArray(raw.worldBreakdown) ? raw.worldBreakdown : null,
+      mcStats: raw.mcStats && typeof raw.mcStats === "object" ? raw.mcStats : null,
+      explanation: String(raw.explanation || raw.note || "").trim()
+    }
+  };
+}
+function normalizePack(raw) {
+  const list = Array.isArray(raw) ? raw : Array.isArray(raw?.puzzles) ? raw.puzzles : null;
+  if (!list) return { ok: false, title: "", version: "", puzzles: [], errors: ['Expected a JSON array or an object with a "puzzles" array.'] };
+  const puzzles = [], errors = [];
+  list.forEach((item, i) => {
+    const res = normalizePuzzle(item, i);
+    if (res.ok) puzzles.push(res.puzzle);
+    else errors.push(...res.errors);
+  });
+  return {
+    ok: puzzles.length > 0,
+    title: String(raw?.title || raw?.name || "Endgame Puzzles").trim(),
+    version: String(raw?.version || "").trim(),
+    puzzles,
+    errors
+  };
+}
+
+// source/app/puzzles.js
+var DEFAULT_PACK_URL = "puzzles/human_puzzles_sampler.json";
+var pack2 = null;
+var packTried = false;
+var packErr = "";
+var selectedMode = PUZZLE_MODES[0].id;
+var progress = /* @__PURE__ */ new Map();
+var playbackTimer = null;
+var puzzleGuard = () => getAntiSpoilerState(S.puzzle);
+function clearPlaybackTimer() {
+  if (playbackTimer) {
+    clearTimeout(playbackTimer);
+    playbackTimer = null;
+  }
+}
+function stopPlayback() {
+  clearPlaybackTimer();
+  if (S.puzzle?.playback) S.puzzle.playback.playing = false;
+}
+function exitPuzzle() {
+  stopPlayback();
+  if (!S.puzzle) return;
+  S.puzzle = null;
+  S.ephemeral = false;
+  setViewpoint(false);
+  const bar = $id("puzzleBar");
+  if (bar) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+  }
+  const sec = $id("puzzleSec");
+  if (sec) {
+    sec.hidden = true;
+    sec.innerHTML = "";
+  }
+  updateHeaderButtons();
+}
+function updateHeaderButtons() {
+  const inPuzzle = !!S.puzzle;
+  const share = $id("btnShare");
+  const add = $id("btnAddStudy");
+  if (share) share.hidden = inPuzzle;
+  if (add) add.hidden = inPuzzle;
+}
+async function ensureDefaultPack() {
+  if (packTried) return pack2;
+  packTried = true;
+  try {
+    const r = await fetch(DEFAULT_PACK_URL);
+    if (!r.ok) return null;
+    const raw = await r.json();
+    loadPackData(raw, DEFAULT_PACK_URL);
+  } catch {
+  }
+  return pack2;
+}
+function loadPackData(raw, source = "Loaded JSON") {
+  const res = normalizePack(raw);
+  if (!res.ok) {
+    packErr = res.errors.slice(0, 3).join(" \xB7 ") || "Invalid puzzle pack JSON.";
+    renderLandingPuzzles();
+    renderPuzzleBar();
+    return false;
+  }
+  packErr = res.errors.length ? `Skipped ${res.errors.length} invalid entr${res.errors.length === 1 ? "y" : "ies"}.` : "";
+  pack2 = { title: res.title, version: res.version, puzzles: res.puzzles, source };
+  if (!puzzlesInMode(selectedMode).length) {
+    const first = PUZZLE_MODES.find((m) => puzzlesInMode(m.id).length);
+    if (first) selectedMode = first.id;
+  }
+  renderLandingPuzzles();
+  renderPuzzleBar();
+  return true;
+}
+async function handlePackFile(file) {
+  if (!file) return;
+  try {
+    const raw = JSON.parse(await file.text());
+    const ok = loadPackData(raw, file.name);
+    if (ok && S.puzzle) {
+      const list = puzzlesInMode(selectedMode);
+      if (list.length) openPuzzle(list[0]);
+    }
+  } catch (e) {
+    packErr = `Could not read "${file.name}": ${e.message || e}`;
+    renderLandingPuzzles();
+    renderPuzzleBar();
+  }
+}
+var puzzlesInMode = (modeId) => (pack2?.puzzles || []).filter((p) => p.mode === modeId);
+var modeMeta = (modeId) => PUZZLE_MODES.find((m) => m.id === modeId) || PUZZLE_MODES[0];
+function tierClass(tier) {
+  const t = String(tier || "").trim().toLowerCase();
+  if (t === "clean win") return "t-clean";
+  if (t === "lock it in" || t === "best line" || t === "crit-proof") return "t-lock";
+  if (t === "save the game") return "t-save";
+  return "t-other";
+}
+function puzzleMetaBadgesHTML(pz) {
+  const out = [];
+  if (pz.tier) {
+    out.push(`<span class="rb-pz-badge tier ${tierClass(pz.tier)}">${esc(pz.tier)}</span>`);
+  }
+  if (pz.isTournament) {
+    out.push('<span class="rb-pz-badge tour">Tournament</span>');
+  } else {
+    const eloText = formatEloBadge(pz.elo);
+    if (eloText) out.push(`<span class="rb-pz-badge elo">${esc(eloText)}</span>`);
+  }
+  return out.join("");
+}
+function puzzleTitle(pz, idxInMode) {
+  if (pz.title) return pz.title;
+  const players2 = pz.replay?.players || ["p1", "p2"];
+  return `#${idxInMode + 1} \xB7 Turn ${pz.puzzleTurn} (${players2[0]} vs. ${players2[1]})`;
+}
+function wirePuzzles() {
+  const fileIn = $id("pzFileIn");
+  if (fileIn) fileIn.onchange = () => {
+    const f = fileIn.files[0];
+    fileIn.value = "";
+    handlePackFile(f);
+  };
+  const btnHdr = $id("btnPuzzles");
+  if (btnHdr) btnHdr.onclick = async () => {
+    await ensureDefaultPack();
+    const list = puzzlesInMode(selectedMode);
+    if (list.length) {
+      openPuzzle(list[0]);
+      return;
+    }
+    exitPuzzle();
+    history.pushState(null, "", location.pathname);
+    showPage("landing");
+    renderLandingPuzzles();
+    $id("puzzlesSec")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const sec = $id("puzzlesSec");
+  if (sec) {
+    sec.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      sec.classList.add("rb-pz-drop");
+    });
+    sec.addEventListener("dragleave", () => sec.classList.remove("rb-pz-drop"));
+    sec.addEventListener("drop", (e) => {
+      e.preventDefault();
+      sec.classList.remove("rb-pz-drop");
+      const f = e.dataTransfer?.files?.[0];
+      if (f) handlePackFile(f);
+    });
+  }
+}
+function renderLandingPuzzles() {
+  const body = $id("puzzlesLanding");
+  if (!body) return;
+  if (!packTried) {
+    ensureDefaultPack().then(() => renderLandingPuzzles());
+  }
+  const counts = Object.fromEntries(PUZZLE_MODES.map((m) => [m.id, puzzlesInMode(m.id).length]));
+  const tabs = PUZZLE_MODES.map(
+    (m) => `<button type="button" class="button ${selectedMode === m.id ? "cur" : ""}" data-pz-mode="${m.id}">${esc(m.name)} <small>(${counts[m.id]})</small></button>`
+  ).join("");
+  const list = puzzlesInMode(selectedMode);
+  const meta = modeMeta(selectedMode);
+  const rows = list.length ? list.map((pz, i) => {
+    const st = progress.get(pz.id);
+    const mark = st === "solved" ? '<span class="rb-pz-st ok">Solved</span>' : st === "revealed" ? '<span class="rb-pz-st rev">Revealed</span>' : "";
+    const badges = puzzleMetaBadgesHTML(pz);
+    return `<a href="#pz-${esc(pz.id)}" class="blocklink rb-pz-item" data-open-pz="${esc(pz.id)}"><span><small>${esc(pz.replay.format)} \xB7 Turn ${pz.puzzleTurn} \xB7 ${pz.side === "p2" ? "P2" : "P1"}</small><br><strong>${esc(puzzleTitle(pz, i))}</strong></span><span class="rb-pz-tags">${mark}${badges}</span></a>`;
+  }).join("") : `<p class="rb-dim">${pack2 ? "No puzzles in this mode." : "No puzzle pack loaded yet. Choose or drop a Puzzle Pack JSON file."}</p>`;
+  body.innerHTML = `<div class="rb-row rb-pz-toolbar"><label class="button rb-pz-upload" for="pzFileIn">Load Puzzle Pack JSON</label><span class="rb-note">${pack2 ? `${esc(pack2.title)} (${pack2.puzzles.length} puzzles)` : "Drop a .json pack here"}</span></div>` + (packErr ? `<p class="rb-err">${esc(packErr)}</p>` : "") + `<div class="rb-tabs rb-pz-tabs">${tabs}</div><p class="rb-note rb-pz-desc">${esc(meta.desc)}</p><div class="rb-links rb-pz-list">${rows}</div>`;
+  for (const b of body.querySelectorAll("[data-pz-mode]")) b.onclick = () => {
+    selectedMode = b.dataset.pzMode;
+    renderLandingPuzzles();
+  };
+  for (const a of body.querySelectorAll("[data-open-pz]")) a.onclick = (e) => {
+    e.preventDefault();
+    const pz = (pack2?.puzzles || []).find((x) => x.id === a.dataset.openPz);
+    if (pz) openPuzzle(pz);
+  };
+}
+async function openPuzzle(pz) {
+  stopPlayback();
+  await S.ready;
+  selectedMode = pz.mode;
+  const foeSide = 1 - pz.mySide;
+  S.puzzle = {
+    puzzle: pz,
+    mySide: pz.mySide,
+    foeSide,
+    solved: false,
+    revealed: false,
+    stepIdx: 0,
+    attempts: [],
+    lastGrade: null,
+    lastUserChoice: null,
+    showAllActions: false,
+    playback: null,
+    viewingRefutation: null,
+    spoilersMerged: false,
+    err: ""
+  };
+  showPage("viewer");
+  updateHeaderButtons();
+  const known = pz.hideFoeSets ? [pz.mySide === 0 ? pz.sets[0] : null, pz.mySide === 1 ? pz.sets[1] : null] : pz.sets;
+  await loadText(JSON.stringify(pz.replay), {
+    ephemeral: true,
+    known,
+    hideFoeSets: pz.hideFoeSets,
+    puzzleSide: pz.mySide,
+    startTurn: pz.puzzleTurn,
+    key: "pz-" + pz.id
+  });
+  setViewpoint(pz.side === "p2");
+  window.dispatchEvent(new Event("resize"));
+  renderChapterBar(null);
+  renderPuzzleBar();
+  renderPuzzlePanel();
+}
+function userDecisionCount(pz) {
+  if (!pz.pv?.length) return 1;
+  return Math.max(1, pz.pv.filter((s) => s.myAct).length);
+}
+function submitPuzzleMove(pos, pick, gimmick) {
+  const ps = S.puzzle;
+  if (!ps || ps.solved) return;
+  const pz = ps.puzzle;
+  if (ps.viewingRefutation) {
+    stopPlayback();
+    ps.viewingRefutation = null;
+    ps.playback = null;
+    go("r" + pz.puzzleTurn);
+    return;
+  }
+  const req = pos.battle?.sides[ps.mySide]?.activeRequest;
+  if (!req || req.wait) return;
+  stopPlayback();
+  ps.err = "";
+  const userCan = choiceToCanonical(pick, gimmick, req, 0);
+  if (!userCan) {
+    ps.err = "Could not read your move choice.";
+    renderPuzzlePanel(pos);
+    return;
+  }
+  const curStep = pz.pv?.[ps.stepIdx] || null;
+  const stepActions = curStep?.actions?.length ? curStep.actions : ps.stepIdx === 0 ? pz.actions : null;
+  const expectedAct = curStep?.myAct || null;
+  const grade = gradeAction(userCan, stepActions, expectedAct, { tier: pz.tier, mode: pz.mode });
+  ps.attempts.push({ stepIdx: ps.stepIdx, userCan, grade });
+  ps.lastGrade = grade;
+  ps.lastUserChoice = userCan;
+  if (grade.tier !== "best") {
+    clearPicks();
+    renderPanels();
+    return;
+  }
+  if (curStep) {
+    let stepPos = pos;
+    if (shouldRevealSpoilersBeforeStep(pz, ps.stepIdx)) {
+      revealSpoilerSets(ps);
+      try {
+        const onReplay = pos.kind === "turn" || pos.kind === "preview";
+        stepPos = onReplay ? { kind: pos.kind, t: pos.t, battle: replayTurnPos(pos.t, S.study.sets).battle } : { kind: "line", battle: compute(S.cur).battle };
+      } catch {
+      }
+    }
+    const ok = advanceStep(stepPos, pick, gimmick, curStep);
+    if (!ok) {
+      renderPuzzlePanel(stepPos);
+      return;
+    }
+    const curNode = S.study.nodes[S.cur];
+    const b = curNode ? compute(S.cur).battle : stepPos.battle;
+    const myNextReq = b?.sides[ps.mySide]?.activeRequest;
+    const moreUserSteps = !b?.ended && ps.stepIdx < pz.pv.length && !!pz.pv[ps.stepIdx].myAct && !!(myNextReq && !myNextReq.wait);
+    if (moreUserSteps) {
+      renderPanels();
+      return;
+    }
+  }
+  completePuzzle({ revealed: false });
+}
+function advanceStep(pos, myPick, myGimmick, stepSpec) {
+  const ps = S.puzzle, pz = ps.puzzle;
+  const choices = {};
+  choices[pid(ps.mySide)] = myPick.startsWith("move") && myGimmick ? `${myPick} ${myGimmick}` : myPick;
+  const oppReq = pos.battle.sides[ps.foeSide].activeRequest;
+  if (oppReq && !oppReq.wait) {
+    if (stepSpec.oppAct) {
+      const res = resolveCanonicalAction(stepSpec.oppAct, oppReq, 0);
+      if (!res.ok) {
+        ps.err = `PV opponent action error: ${res.error}`;
+        return false;
+      }
+      choices[pid(ps.foeSide)] = res.choice;
+    }
+  }
+  const onReplay = pos.kind === "turn" || pos.kind === "preview";
+  let parent = onReplay ? "r" + pos.t : S.cur;
+  let sets = onReplay ? S.study.sets : void 0;
+  let id = addNode(parent, choices, stepSpec.forced || [], stepSpec.seed, sets);
+  let computed;
+  try {
+    computed = compute(id);
+  } catch (e) {
+    deleteNode(id);
+    ps.err = `Could not step PV: ${e.message || e}`;
+    return false;
+  }
+  ps.stepIdx++;
+  while (ps.stepIdx < pz.pv.length && !computed.battle.ended) {
+    const b = computed.battle;
+    const myReq = b.sides[ps.mySide].activeRequest;
+    if (myReq && !myReq.wait) break;
+    const oReq = b.sides[ps.foeSide].activeRequest;
+    const nextStep = pz.pv[ps.stepIdx];
+    if (!oReq || oReq.wait || !nextStep?.oppAct) break;
+    const res = resolveCanonicalAction(nextStep.oppAct, oReq, 0);
+    if (!res.ok) {
+      ps.err = `PV follow-up error: ${res.error}`;
+      break;
+    }
+    const nextId = addNode(id, { [pid(ps.foeSide)]: res.choice }, nextStep.forced || [], nextStep.seed, void 0);
+    try {
+      computed = compute(nextId);
+      id = nextId;
+      ps.stepIdx++;
+    } catch (e) {
+      deleteNode(nextId);
+      ps.err = `Could not step PV follow-up: ${e.message || e}`;
+      break;
+    }
+  }
+  clearPicks();
+  go(id, { animate: true });
+  return true;
+}
+function revealSpoilerSets(ps) {
+  if (!ps || ps.spoilersMerged) return;
+  const pz = ps.puzzle;
+  if (!pz?.spoilerSets) return;
+  ps.spoilersMerged = true;
+  S.base = mergeSpoilerSets(S.base, pz.spoilerSets, ps.foeSide);
+  S.study.sets = mergeSpoilerSets(S.study.sets, pz.spoilerSets, ps.foeSide);
+  for (const n of Object.values(S.study.nodes)) {
+    if (n.sets) n.sets = mergeSpoilerSets(n.sets, pz.spoilerSets, ps.foeSide);
+  }
+  S.replayPos.clear();
+  S.lines.clear();
+  S.realDice.clear();
+}
+function completePuzzle({ revealed }) {
+  stopPlayback();
+  const ps = S.puzzle;
+  if (!ps) return;
+  const pz = ps.puzzle;
+  ps.solved = true;
+  ps.revealed = !!revealed;
+  ps.viewingRefutation = null;
+  progress.set(pz.id, revealed ? "revealed" : "solved");
+  revealSpoilerSets(ps);
+  renderPuzzleBar();
+  renderPanels();
+}
+function scheduleNextPlaybackStep(ps) {
+  clearPlaybackTimer();
+  const poll = () => {
+    playbackTimer = null;
+    if (S.puzzle !== ps || !ps.playback?.playing) return;
+    const pb = ps.playback;
+    const curStep = pb.steps[pb.idx];
+    if (!curStep || S.cur !== curStep.id) {
+      pb.playing = false;
+      renderPuzzlePanel();
+      return;
+    }
+    if (pb.idx >= pb.steps.length - 1) {
+      pb.playing = false;
+      renderPuzzlePanel();
+      return;
+    }
+    if (S.psb && !S.psb.atQueueEnd && !S.psb.paused) {
+      playbackTimer = setTimeout(poll, 220);
+      return;
+    }
+    playbackTimer = setTimeout(() => {
+      playbackTimer = null;
+      if (S.puzzle !== ps || !ps.playback?.playing) return;
+      if (S.cur !== curStep.id) {
+        pb.playing = false;
+        renderPuzzlePanel();
+        return;
+      }
+      pb.idx++;
+      const nextStep = pb.steps[pb.idx];
+      if (!nextStep) {
+        pb.playing = false;
+        renderPuzzlePanel();
+        return;
+      }
+      go(nextStep.id, { animate: true });
+      if (pb.idx < pb.steps.length - 1) scheduleNextPlaybackStep(ps);
+      else {
+        pb.playing = false;
+        renderPuzzlePanel();
+      }
+    }, 650);
+  };
+  playbackTimer = setTimeout(poll, 350);
+}
+function playStepsIntoTree(steps, { label: label2 = "Line", followUpStartIdx = -1, isRefutation = false } = {}) {
+  stopPlayback();
+  const ps = S.puzzle;
+  if (!ps || !steps?.length) return;
+  const pz = ps.puzzle;
+  ps.err = "";
+  go("r" + pz.puzzleTurn);
+  let parent = "r" + pz.puzzleTurn;
+  let sets = S.study.sets;
+  let battle = E.takeover(S.rep, pz.puzzleTurn, S.study.sets, [11, 22, 33, 44]).battle;
+  const built = [];
+  let taggedFollowUp = false;
+  for (let i = 0; i < steps.length; i++) {
+    if (battle.ended) break;
+    const st = steps[i];
+    const choices = {};
+    const myReq = battle.sides[ps.mySide].activeRequest;
+    const oppReq = battle.sides[ps.foeSide].activeRequest;
+    const needMy = !!(myReq && !myReq.wait);
+    const needOpp = !!(oppReq && !oppReq.wait);
+    if (needMy && st.myAct) {
+      const r = resolveCanonicalAction(st.myAct, myReq, 0);
+      if (!r.ok) {
+        if (!built.length) ps.err = r.error;
+        break;
+      }
+      choices[pid(ps.mySide)] = r.choice;
+    }
+    if (needOpp && st.oppAct) {
+      const r = resolveCanonicalAction(st.oppAct, oppReq, 0);
+      if (!r.ok) {
+        if (!built.length) ps.err = r.error;
+        break;
+      }
+      choices[pid(ps.foeSide)] = r.choice;
+    }
+    if (needMy && !choices[pid(ps.mySide)] || needOpp && !choices[pid(ps.foeSide)] || !Object.keys(choices).length) {
+      break;
+    }
+    const id = addNode(parent, choices, st.forced || [], st.seed, sets);
+    try {
+      battle = compute(id).battle;
+      const isFollowUp = st.phase === "followUp" || followUpStartIdx >= 0 && i >= followUpStartIdx;
+      if (isFollowUp && !taggedFollowUp) {
+        S.study.nodes[id].comment = st.label || "Follow-up";
+        taggedFollowUp = true;
+      }
+      built.push({ id, phase: isFollowUp ? "followUp" : st.phase || "pv", label: st.label || "", turn: st.turn });
+      parent = id;
+      sets = void 0;
+    } catch (e) {
+      deleteNode(id);
+      if (!built.length) ps.err = e.message || String(e);
+      break;
+    }
+  }
+  clearPicks();
+  if (!built.length) {
+    renderPuzzlePanel();
+    return;
+  }
+  ps.playback = {
+    label: label2,
+    steps: built,
+    idx: 0,
+    hasFollowUp: built.some((s) => s.phase === "followUp"),
+    playing: built.length > 1,
+    isRefutation: !!isRefutation
+  };
+  if (isRefutation && !ps.solved) {
+    ps.viewingRefutation = { label: label2 };
+  }
+  go(built[0].id, { animate: true });
+  if (built.length > 1) scheduleNextPlaybackStep(ps);
+}
+function playSolutionPV() {
+  const ps = S.puzzle;
+  if (!ps) return;
+  const pz = ps.puzzle;
+  const sol = buildSolutionLine(pz);
+  if (sol.steps.length) {
+    playStepsIntoTree(sol.steps, { label: "Solution line", followUpStartIdx: sol.followUpStartIdx, isRefutation: false });
+    return;
+  }
+  go("r" + pz.puzzleTurn);
+  renderPanels();
+}
+function playActionBranch(actRow, { isRefutation = false } = {}) {
+  const ps = S.puzzle;
+  if (!ps || !actRow) return;
+  const pz = ps.puzzle;
+  const built = buildActionLine(actRow, pz);
+  if (built.steps.length) {
+    const label2 = isRefutation ? `Refutation (${actRow.label})` : actRow.isBest ? "Solution line" : `Line: ${actRow.label}`;
+    playStepsIntoTree(built.steps, { label: label2, followUpStartIdx: built.followUpStartIdx, isRefutation });
+    return;
+  }
+  go("r" + pz.puzzleTurn);
+  renderPanels();
+}
+function currentBattleForStrip(pz, pos) {
+  if (pos?.battle) return pos.battle;
+  try {
+    if (S.cur && !isReplayPos(S.cur) && S.study?.nodes?.[S.cur]) return compute(S.cur).battle;
+    if (S.rep && S.study?.sets) {
+      const t = isReplayPos(S.cur) ? replayTurn(S.cur) : pz.puzzleTurn;
+      const turn = t >= 1 && t <= S.rep.lastTurn ? t : pz.puzzleTurn;
+      return replayTurnPos(turn, S.study.sets).battle;
+    }
+  } catch {
+  }
+  return null;
+}
+function otsStripHTML(pz, ps, pos) {
+  if (!pz || pz.hideFoeSets) return "";
+  const battle = currentBattleForStrip(pz, pos);
+  const sidesOrder = [
+    { si: ps.mySide, label: "You" },
+    { si: ps.foeSide, label: "Foe" }
+  ];
+  const rowsHTML = sidesOrder.map(({ si, label: label2 }) => {
+    let chips = [];
+    if (battle?.sides?.[si]) {
+      const side = battle.sides[si];
+      const alive = side.pokemon.filter((p) => !p.fainted);
+      alive.sort((a, b) => (b.isActive ? 1 : 0) - (a.isActive ? 1 : 0));
+      const sideTeraUsed = side.pokemon.some((p) => !!p.terastallized) || battle.gen >= 9 && !side.pokemon.some((p) => !!p.canTerastallize);
+      const tailwind = !!side.sideConditions?.tailwind;
+      const weather = battle.field?.weather || "";
+      const terrain = battle.field?.terrain || "";
+      chips = alive.map((p) => {
+        const species = p.species?.name || p.name || "?";
+        const itemName = p.item ? E?.Dex?.items?.get(p.item)?.name || p.item : "";
+        const abilId = p.ability || p.baseAbility || "";
+        const abilName = abilId ? E?.Dex?.abilities?.get(abilId)?.name || abilId : "";
+        const protoQuark = p.isActive ? p.volatiles?.quarkdrive?.bestStat === "spe" ? "QD" : p.volatiles?.protosynthesis?.bestStat === "spe" ? "Proto" : false : false;
+        const speInfo = computeEffectiveSpeed({
+          storedSpe: p.storedStats?.spe,
+          baseSpe: p.species?.baseStats?.spe,
+          ev: p.set?.evs?.spe ?? 0,
+          iv: p.set?.ivs?.spe ?? 31,
+          level: p.level || 100,
+          nature: p.set?.nature || "",
+          boost: p.isActive ? p.boosts?.spe || 0 : 0,
+          item: itemName,
+          ability: abilName,
+          status: p.status || "",
+          protoQuarkSpe: protoQuark,
+          tailwind: p.isActive && tailwind,
+          weather: p.isActive ? weather : "",
+          terrain: p.isActive ? terrain : "",
+          unburdenActive: !!(p.isActive && p.volatiles?.unburden)
+        });
+        const speText = formatSpeedBadge(speInfo);
+        const tera = p.terastallized || p.teraType || "";
+        let teraHTML = "";
+        if (p.terastallized) {
+          teraHTML = `<span class="rb-ots-tera active t-${esc(p.terastallized)}" title="Terastallized (${esc(p.terastallized)})">Tera ${esc(p.terastallized)}</span>`;
+        } else if (tera && !sideTeraUsed) {
+          teraHTML = `<span class="rb-ots-tera avail t-${esc(tera)}" title="Tera available: ${esc(tera)}">Tera ${esc(tera)}</span>`;
+        } else if (tera) {
+          teraHTML = `<span class="rb-ots-tera spent" title="Tera already spent by this side (${esc(tera)})">Tera ${esc(tera)}</span>`;
+        }
+        const moves = (p.moveSlots || []).map((m) => m.move).filter(Boolean);
+        const tip = [
+          species,
+          speText,
+          itemName || "No item",
+          abilName,
+          tera ? `Tera ${tera}${p.terastallized ? " (active)" : sideTeraUsed ? " (spent)" : ""}` : "",
+          moves.length ? moves.join(" / ") : ""
+        ].filter(Boolean).join(" \xB7 ");
+        const speCls = speInfo.boost > 0 || protoQuark ? "up" : speInfo.boost < 0 || p.status === "par" ? "dn" : "";
+        return `<span class="rb-ots-mon ${p.isActive ? "active" : ""}" title="${esc(tip)}"><strong class="rb-ots-sp">${esc(species)}</strong><span class="rb-ots-spe ${speCls}">${esc(speText)}</span><span class="rb-ots-item ${itemName ? "" : "none"}">${esc(itemName || "No item")}</span>` + (abilName ? `<span class="rb-ots-abil">${esc(abilName)}</span>` : "") + teraHTML + `</span>`;
+      });
+    } else if (Array.isArray(pz.sets?.[si])) {
+      chips = pz.sets[si].filter(Boolean).map((s) => {
+        const species = s.species || s.name || "?";
+        const baseSpe = E?.Dex?.species?.get(species)?.baseStats?.spe || 0;
+        const speInfo = baseSpe ? computeEffectiveSpeed({
+          baseSpe,
+          ev: s.evs?.spe ?? 0,
+          iv: s.ivs?.spe ?? 31,
+          level: s.level || 100,
+          nature: s.nature || "",
+          item: s.item || "",
+          ability: s.ability || ""
+        }) : null;
+        const speText = speInfo ? formatSpeedBadge(speInfo) : "";
+        const itemName = s.item || "";
+        const abilName = s.ability || "";
+        const teraHTML = s.teraType ? `<span class="rb-ots-tera avail t-${esc(s.teraType)}">Tera ${esc(s.teraType)}</span>` : "";
+        return `<span class="rb-ots-mon"><strong class="rb-ots-sp">${esc(species)}</strong>` + (speText ? `<span class="rb-ots-spe">${esc(speText)}</span>` : "") + `<span class="rb-ots-item ${itemName ? "" : "none"}">${esc(itemName || "No item")}</span>` + (abilName ? `<span class="rb-ots-abil">${esc(abilName)}</span>` : "") + teraHTML + `</span>`;
+      });
+    }
+    return `<div class="rb-ots-row"><span class="rb-ots-who ${si === ps.mySide ? "you" : "foe"}">${label2}</span><div class="rb-ots-mons">${chips.join("")}</div></div>`;
+  }).join("");
+  return `<div class="rb-ots" aria-label="Open team sheet speed, item, and Tera summary">${rowsHTML}</div>`;
+}
+function playbackBannerHTML(ps, pz) {
+  const pb = ps.playback;
+  if (!pb || !pb.steps.length) return "";
+  const curIdx = pb.steps.findIndex((s) => s.id === S.cur);
+  if (curIdx < 0) return "";
+  pb.idx = curIdx;
+  const cur = pb.steps[curIdx];
+  const total = pb.steps.length;
+  const isFollowUp = cur.phase === "followUp";
+  const phaseBadge = isFollowUp ? ' <span class="rb-pz-badge followup">Follow-up</span>' : "";
+  const statusText = pb.playing ? `${esc(pb.label)} \xB7 Step ${curIdx + 1} / ${total}` : `${esc(pb.label)} \xB7 Step ${curIdx + 1} / ${total}${curIdx === total - 1 ? pb.hasFollowUp ? " (incl. Follow-up)" : "" : ""}`;
+  const hasNext = curIdx < total - 1;
+  return `<div class="rb-pz-pb"><span class="rb-pz-pbtxt">${statusText}${phaseBadge}</span><span class="rb-pz-btns">` + (hasNext ? `<button type="button" class="button" id="btnPzStepNext">Next step &rsaquo;</button>` : "") + (pb.playing ? `<button type="button" class="button" id="btnPzStopPlay">Stop</button>` : "") + `<button type="button" class="button" id="btnPzBackTurn">Back to Turn ${pz.puzzleTurn}</button></span></div>`;
+}
+function renderPuzzleBar() {
+  const bar = $id("puzzleBar");
+  if (!bar) return;
+  if (!S.puzzle) {
+    bar.hidden = true;
+    bar.innerHTML = "";
+    return;
+  }
+  const pz = S.puzzle.puzzle;
+  const list = puzzlesInMode(pz.mode);
+  const idx = list.findIndex((x) => x.id === pz.id);
+  const prev = idx > 0 ? list[idx - 1] : null;
+  const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
+  const tabs = PUZZLE_MODES.map((m) => {
+    const n = puzzlesInMode(m.id).length;
+    return `<button type="button" class="button ${pz.mode === m.id ? "cur" : ""}" data-bar-mode="${m.id}" ${n ? "" : "disabled"}>${esc(m.short)} (${n})</button>`;
+  }).join("");
+  const badges = puzzleMetaBadgesHTML(pz);
+  bar.hidden = false;
+  bar.innerHTML = `<button type="button" class="button" id="pzPrev" ${prev ? "" : "disabled"} title="Previous puzzle">&lsaquo;</button><span class="rb-pz-pos"><strong>${esc(modeMeta(pz.mode).short)}</strong> ${idx >= 0 ? `${idx + 1} / ${list.length}` : ""}</span>` + badges + `<button type="button" class="button" id="pzNext" ${next ? "" : "disabled"} title="Next puzzle">&rsaquo;</button><span class="rb-pz-bartabs">${tabs}</span><label class="button rb-pz-upload" for="pzFileIn" title="Load another puzzle pack JSON">Load JSON</label><button type="button" class="button" id="pzBack">All puzzles</button>`;
+  if (prev) $id("pzPrev").onclick = () => openPuzzle(prev);
+  if (next) $id("pzNext").onclick = () => openPuzzle(next);
+  $id("pzBack").onclick = () => {
+    exitPuzzle();
+    history.pushState(null, "", location.pathname);
+    showPage("landing");
+    renderLandingPuzzles();
+  };
+  for (const b of bar.querySelectorAll("[data-bar-mode]")) b.onclick = () => {
+    const mList = puzzlesInMode(b.dataset.barMode);
+    if (mList.length) openPuzzle(mList[0]);
+  };
+}
+function renderPuzzlePanel(pos = null) {
+  const el = $id("puzzleSec");
+  if (!el) return;
+  const ps = S.puzzle;
+  if (!ps) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  const pz = ps.puzzle;
+  const list = puzzlesInMode(pz.mode);
+  const idx = list.findIndex((x) => x.id === pz.id);
+  const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
+  const totalSteps = userDecisionCount(pz);
+  const completedSteps = pz.pv?.slice(0, ps.stepIdx).filter((s) => s.myAct).length || 0;
+  if (ps.viewingRefutation && S.cur === "r" + pz.puzzleTurn) {
+    ps.viewingRefutation = null;
+  }
+  const otsHTML = otsStripHTML(pz, ps, pos);
+  const pbHTML = playbackBannerHTML(ps, pz);
+  let statusHTML = "";
+  if (!ps.solved) {
+    const prompt = pz.prompt || (pz.mode === "ots_forced_win" ? "Find the winning move." : pz.mode === "cts_cover_all_sets" ? "Find the move that covers all opponent sets." : "Find the move that maximizes your win equity.");
+    const stepTag = totalSteps > 1 ? ` <small class="rb-dturn">Step ${Math.min(completedSteps + 1, totalSteps)} / ${totalSteps}</small>` : "";
+    let fb = "";
+    if (ps.lastGrade) {
+      if (ps.lastGrade.tier === "best") {
+        fb = `<div class="rb-pz-fb best"><strong>Best move!</strong> Find the follow-up.</div>`;
+      } else {
+        const cls = ps.lastGrade.tier === "good" ? "good" : "bad";
+        const matched = ps.lastGrade.matchedAction;
+        const canRefute = canPlayUnsolvedRefutation(pz, ps, matched);
+        const msg = ps.lastGrade.isLockInNearMiss ? `<strong>${esc(ps.lastGrade.label)}</strong>` : `<strong>${esc(ps.lastGrade.label)}</strong> (\u2212${ps.lastGrade.regretPct.toFixed(1)}% win equity). Try again or reveal.`;
+        const acts = [];
+        if (canRefute && !ps.viewingRefutation) {
+          acts.push(`<button type="button" class="button" id="btnPzPlayRef">Play refutation</button>`);
+        }
+        if (ps.viewingRefutation) {
+          acts.push(`<button type="button" class="button" id="btnPzRetryTurn"><strong>Retry Turn ${pz.puzzleTurn}</strong></button>`);
+        }
+        fb = `<div class="rb-pz-fb ${cls}"><span class="rb-pz-fbmsg">${msg}</span>` + (acts.length ? `<span class="rb-pz-btns">${acts.join("")}</span>` : "") + `</div>`;
+      }
+    }
+    statusHTML = otsHTML + `<div class="rb-pz-head"><h2>${esc(prompt)}${stepTag}</h2><span class="rb-pz-btns"><button type="button" class="button" id="btnPzReveal">Reveal solution</button></span></div>` + pbHTML + fb + (ps.err ? `<p class="rb-err">${esc(ps.err)}</p>` : "");
+  } else {
+    const g = ps.lastGrade;
+    const headMsg = ps.revealed ? "Solution revealed" : g ? `Solved \u2014 ${g.label}${g.regretPct > 0 ? ` (\u2212${g.regretPct.toFixed(1)}%)` : ""}` : "Solved";
+    const cls = ps.revealed ? "rev" : "best";
+    const sol = buildSolutionLine(pz);
+    const hasPlayPV = sol.steps.length > 0;
+    const humanLabel = pz.humanActLabel || (pz.humanAct ? formatCanonicalAction(pz.humanAct) : "");
+    const humanHTML = humanLabel ? `<p class="rb-pz-human">In the real game, the player chose <strong>${esc(humanLabel)}</strong>.</p>` : "";
+    statusHTML = `<div class="rb-pz-head"><h2 class="rb-pz-title ${cls}">${esc(headMsg)}</h2><span class="rb-pz-btns">` + (hasPlayPV ? `<button type="button" class="button" id="btnPzPlayPV" title="${sol.followUpStartIdx >= 0 ? "Play solution + follow-up turns" : "Play solution line"}">Play line</button>` : "") + `<button type="button" class="button" id="btnPzRetry">Retry</button>` + (next ? `<button type="button" class="button" id="btnPzNext"><strong>Next &rsaquo;</strong></button>` : "") + `</span></div>` + pbHTML + otsHTML + (ps.err ? `<p class="rb-err">${esc(ps.err)}</p>` : "") + humanHTML + (pz.explanation ? `<p class="rb-pz-exp">${esc(pz.explanation)}</p>` : "") + actionsTableHTML(pz, ps.lastUserChoice, ps.showAllActions) + worldBreakdownHTML(pz) + mcStatsHTML(pz) + spoilerSetsHTML(pz, ps.foeSide);
+  }
+  el.hidden = false;
+  el.innerHTML = statusHTML;
+  const rev = $id("btnPzReveal");
+  if (rev) rev.onclick = () => completePuzzle({ revealed: true });
+  const pvBtn = $id("btnPzPlayPV");
+  if (pvBtn) pvBtn.onclick = () => playSolutionPV();
+  const retry = $id("btnPzRetry");
+  if (retry) retry.onclick = () => openPuzzle(pz);
+  const nxt = $id("btnPzNext");
+  if (nxt && next) nxt.onclick = () => openPuzzle(next);
+  const playRef = $id("btnPzPlayRef");
+  if (playRef && ps.lastGrade?.matchedAction) {
+    playRef.onclick = () => playActionBranch(ps.lastGrade.matchedAction, { isRefutation: true });
+  }
+  const retryTurn = $id("btnPzRetryTurn");
+  if (retryTurn) {
+    retryTurn.onclick = () => {
+      stopPlayback();
+      ps.viewingRefutation = null;
+      ps.playback = null;
+      go("r" + pz.puzzleTurn);
+    };
+  }
+  const backTurn = $id("btnPzBackTurn");
+  if (backTurn) {
+    backTurn.onclick = () => {
+      stopPlayback();
+      ps.viewingRefutation = null;
+      ps.playback = null;
+      go("r" + pz.puzzleTurn);
+    };
+  }
+  const stopBtn = $id("btnPzStopPlay");
+  if (stopBtn) {
+    stopBtn.onclick = () => {
+      stopPlayback();
+      renderPuzzlePanel(pos);
+    };
+  }
+  const stepNext = $id("btnPzStepNext");
+  if (stepNext && ps.playback) {
+    stepNext.onclick = () => {
+      const pb = ps.playback;
+      clearPlaybackTimer();
+      pb.playing = false;
+      const nextStep = pb.steps[pb.idx + 1];
+      if (nextStep) {
+        pb.idx++;
+        go(nextStep.id, { animate: true });
+      }
+    };
+  }
+  const toggleMoves = $id("btnPzToggleMoves");
+  if (toggleMoves) {
+    toggleMoves.onclick = () => {
+      ps.showAllActions = !ps.showAllActions;
+      renderPuzzlePanel(pos);
+    };
+  }
+  for (const b of el.querySelectorAll("[data-play-act]")) b.onclick = () => {
+    const aRow = pz.actions?.[Number(b.dataset.playAct)];
+    if (aRow) playActionBranch(aRow, { isRefutation: !aRow.isBest });
+  };
+}
+function actionsTableHTML(pz, userChoice, showAll = false) {
+  const { rows, hiddenCount, totalCount } = selectDisplayedActions(pz.actions, userChoice, { showAll });
+  const hasMin = pz.actions.some((a) => a.minWinPct !== void 0);
+  const hasPlay = pz.actions.some((a) => buildActionLine(a, pz).steps.length > 0);
+  const body = rows.map(({ action: a, idx: i }) => {
+    const isBest = a.regretPct <= 2 || a.isBest;
+    const isMine = userChoice && canonicalActionsMatch(userChoice, a.act);
+    const tag = a.isTrap ? ' <span class="rb-pz-tag trap">Trap</span>' : isBest ? ' <span class="rb-pz-tag best">Best</span>' : "";
+    const mine = isMine ? ' <span class="rb-pz-tag mine">You</span>' : "";
+    const canPlay = buildActionLine(a, pz).steps.length > 0;
+    return `<tr class="${isBest ? "best" : a.isTrap ? "trap" : ""}"><td>${esc(a.label)}${tag}${mine}</td><td class="num"><b>${a.winPct.toFixed(1)}%</b></td>` + (hasMin ? `<td class="num rb-pz-opt">${a.minWinPct !== void 0 ? a.minWinPct.toFixed(1) + "%" : "\u2014"}</td>` : "") + `<td class="num">${a.regretPct > 0 ? "\u2212" + a.regretPct.toFixed(1) + "%" : "0.0%"}</td>` + (hasPlay ? `<td class="num">${canPlay ? `<button type="button" class="button" data-play-act="${i}" title="Play line vs toughest reply">Play line</button>` : ""}</td>` : "") + `</tr>`;
+  }).join("");
+  const toggleHTML = hiddenCount > 0 ? `<div class="rb-pz-more"><button type="button" class="rb-linkbtn" id="btnPzToggleMoves">${showAll ? "Hide extra moves" : `Show all ${totalCount} moves`}</button></div>` : "";
+  return `<table class="rb-pz-tbl"><thead><tr><th>Move</th><th class="num">Win %</th>` + (hasMin ? `<th class="num rb-pz-opt">Min %</th>` : "") + `<th class="num">Regret</th>` + (hasPlay ? `<th class="num"></th>` : "") + `</tr></thead><tbody>${body}</tbody></table>${toggleHTML}`;
+}
+function worldBreakdownHTML(pz) {
+  if (!pz.worldBreakdown?.length) return "";
+  const actKeys = [...new Set(pz.worldBreakdown.flatMap((w) => Object.keys(w.minWinPctByAct || w.winPctByAct || {})))].slice(0, 4);
+  const rows = pz.worldBreakdown.map((w) => {
+    const map = w.minWinPctByAct || w.winPctByAct || {};
+    const wt = w.weightPct ?? (w.weight !== void 0 ? w.weight * 100 : null);
+    return `<tr><td>${esc(w.label || "World")}</td><td class="num">${wt !== null ? wt.toFixed(1) + "%" : "\u2014"}</td>` + actKeys.map((k) => `<td class="num">${typeof map[k] === "number" ? map[k].toFixed(1) + "%" : "\u2014"}</td>`).join("") + `</tr>`;
+  }).join("");
+  return `<div class="rb-pz-sub"><h3>Opponent set worlds</h3><table class="rb-pz-tbl"><thead><tr><th>Set cluster</th><th class="num">Weight</th>` + actKeys.map((k) => `<th class="num">${esc(k)}</th>`).join("") + `</tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function mcStatsHTML(pz) {
+  const mc = pz.mcStats;
+  if (!mc) return "";
+  const gain = typeof mc.bestWinPct === "number" && typeof mc.secondWinPct === "number" ? (mc.bestWinPct - mc.secondWinPct).toFixed(1) : null;
+  const extras = [
+    mc.critRate !== void 0 ? `Crit ${Number(mc.critRate).toFixed(1)}%` : "",
+    mc.missRate !== void 0 ? `Miss ${Number(mc.missRate).toFixed(1)}%` : "",
+    mc.statusRate !== void 0 ? `Status ${Number(mc.statusRate).toFixed(1)}%` : ""
+  ].filter(Boolean).join(" \xB7 ");
+  return `<div class="rb-pz-sub"><h3>Monte Carlo confirmation (${esc(mc.n ?? 100)} games/arm)</h3><p class="rb-pz-mc">Best: <b>${Number(mc.bestWinPct ?? 0).toFixed(1)}%</b> \xB7 2nd best: <b>${Number(mc.secondWinPct ?? 0).toFixed(1)}%</b>` + (gain !== null ? ` \xB7 Gain: <b>+${gain}%</b>` : "") + (extras ? ` <span class="rb-note">(${esc(extras)})</span>` : "") + `</p></div>`;
+}
+function spoilerSetsHTML(pz, foeSide) {
+  if (!pz.hideFoeSets || !pz.spoilerSets) return "";
+  const foeList = Array.isArray(pz.spoilerSets[0]) ? pz.spoilerSets[foeSide] : pz.spoilerSets;
+  if (!Array.isArray(foeList) || !foeList.length) return "";
+  const lines = foeList.filter(Boolean).map((s) => {
+    const bits = [s.item ? `@ ${s.item}` : "", s.ability || "", s.teraType ? `Tera ${s.teraType}` : "", Array.isArray(s.moves) && s.moves.length ? s.moves.join(" / ") : ""].filter(Boolean);
+    return `<li><b>${esc(s.name || s.species)}</b> ${esc(bits.join(" \xB7 "))}</li>`;
+  }).join("");
+  return lines ? `<div class="rb-pz-sub"><h3>Revealed opponent sets</h3><ul class="rb-pz-sets">${lines}</ul></div>` : "";
+}
+
+// source/app/teams.js
+var STATS2 = ["hp", "atk", "def", "spa", "spd", "spe"];
 var STAT_NAMES = { hp: "HP", atk: "Atk", def: "Def", spa: "SpA", spd: "SpD", spe: "Spe" };
 var typeTag = (t) => t ? `<span class="rb-type t-${esc(t === "???" ? "Unknown" : t)}">${esc(t)}</span>` : "";
 var icon = (species) => {
@@ -289,12 +2638,19 @@ function movesDatalist(species) {
 }
 function renderTeams(body) {
   ensureStaticLists();
+  const guard = puzzleGuard();
   const types = E.Dex.types.all().map((t) => t.name).filter((t) => t !== "???" && (S.rep.gen >= 9 || t !== "Stellar"));
-  const side = (si) => `<div class="rb-teamhead"><b>${esc(playerName(si))}</b><span><button class="button" data-import="${si}">Import</button> <button class="button" data-reset-side="${si}">Reset to suggestions</button></span></div>
-    <div class="rb-mons">${S.study.sets[si].map((set, k) => monCard(si, k, set, types)).join("")}</div>`;
-  body.innerHTML = (S.stats ? "" : `<p class="rb-err">No usage stats for ${esc(S.rep.formatid)}.</p>`) + `<ul id="teamCheck" class="rb-problems" hidden></ul>` + side(0) + side(1);
+  const side = (si) => {
+    if (guard.lockFoeTeams && si === S.puzzle.foeSide) {
+      return `<div class="rb-teamhead"><b>${esc(playerName(si))}</b><span class="rb-note">Hidden until solved (CTS)</span></div><p class="rb-dim rb-pz-locked">Opponent sets are hidden in Cover All Sets mode until you solve or reveal this puzzle.</p>`;
+    }
+    const btns = guard.active ? `<span class="rb-note">Locked until solved</span>` : `<span><button class="button" data-import="${si}">Import</button> <button class="button" data-reset-side="${si}">Reset to suggestions</button></span>`;
+    return `<div class="rb-teamhead"><b>${esc(playerName(si))}</b>${btns}</div><div class="rb-mons">${S.study.sets[si].map((set, k) => monCard(si, k, set, types, guard.active)).join("")}</div>`;
+  };
+  body.innerHTML = (S.stats || guard.lockFoeTeams ? "" : `<p class="rb-err">No usage stats for ${esc(S.rep.formatid)}.</p>`) + `<ul id="teamCheck" class="rb-problems" hidden></ul>` + side(0) + side(1);
   const rerender = () => renderTeams(body);
   showMismatches();
+  if (guard.active) return;
   for (const input of body.querySelectorAll("[data-field]")) input.onchange = () => {
     const set = S.study.sets[input.dataset.side][input.dataset.k];
     const f = input.dataset.field;
@@ -331,6 +2687,7 @@ function renderTeams(body) {
 }
 var pending = 0;
 function showMismatches() {
+  if (puzzleGuard().lockFoeTeams) return;
   const ticket = ++pending;
   setTimeout(() => {
     const list = $id("teamCheck");
@@ -359,7 +2716,7 @@ function setEv(set, stat, text) {
   set.nature = nature.name;
   return true;
 }
-function monCard(si, k, set, types) {
+function monCard(si, k, set, types, locked = false) {
   const base = S.base[si][k], seen = base.fixed;
   const sp = E.Dex.species.get(set.species);
   const usage = E.setOptions(set.species, S.stats, S.rep.gen);
@@ -368,7 +2725,8 @@ function monCard(si, k, set, types) {
     return e ? ` (${Math.round(e[1] * 100)}% usage)` : "";
   };
   const guess = (known, value, suggested) => !set.pasted && !known && value === suggested ? "guess" : "";
-  const attrs = (field) => `data-side="${si}" data-k="${k}" data-field="${field}"`;
+  const dis = locked ? " disabled" : "";
+  const attrs = (field) => `data-side="${si}" data-k="${k}" data-field="${field}"${dis}`;
   const moves = [0, 1, 2, 3].map((i) => {
     const v = set.moves[i] || "";
     const known = seen.moves.some((m) => E.toID(m) === E.toID(v));
@@ -376,7 +2734,7 @@ function monCard(si, k, set, types) {
   }).join("");
   const nature = E.Dex.natures.get(set.nature || "Serious");
   const mark = (st) => st === nature.plus ? '<b class="rb-plus">+</b>' : st === nature.minus ? '<b class="rb-minus">\u2212</b>' : "";
-  const evs = STATS.map((st) => `<span>${STAT_NAMES[st]}${mark(st)}</span>`).join("") + STATS.map((st) => `<input class="textbox" ${attrs("ev_" + st)} inputmode="numeric" value="${Number(set.evs[st]) || 0}" aria-label="${STAT_NAMES[st]} EVs">`).join("");
+  const evs = STATS2.map((st) => `<span>${STAT_NAMES[st]}${mark(st)}</span>`).join("") + STATS2.map((st) => `<input class="textbox" ${attrs("ev_" + st)} inputmode="numeric" value="${Number(set.evs[st]) || 0}" aria-label="${STAT_NAMES[st]} EVs">`).join("");
   const abilities = [.../* @__PURE__ */ new Set([...Object.values(sp.abilities || {}), set.ability])].filter(Boolean);
   return `<div class="rb-mon">
     <div class="hd"><span class="rb-picon" style="${icon(set.species)}"></span><span class="nm">${esc(set.name)}${set.name !== set.species ? ` <span class="rb-note">(${esc(set.species)})</span>` : ""}</span> ${(sp.types || []).map(typeTag).join("")}</div>
@@ -387,7 +2745,7 @@ function monCard(si, k, set, types) {
     ${S.rep.gen >= 3 ? `<label>Nature<input class="textbox" ${attrs("nature")} list="dl-natures" value="${esc(set.nature)}"></label>
     <div class="rb-evs">${evs}</div>` : ""}
     <label>Level<input class="textbox" ${attrs("level")} type="number" min="1" max="100" value="${Number(set.level) || 100}"></label>
-    <p style="margin:0;text-align:right"><button class="button" data-reset-mon="${si},${k}">Reset</button></p>
+    ${locked ? "" : `<p style="margin:0;text-align:right"><button class="button" data-reset-mon="${si},${k}">Reset</button></p>`}
   </div>`;
 }
 async function pasteText(input) {
@@ -557,6 +2915,11 @@ function setUpcoming(forced) {
 }
 function renderDice(pos) {
   const el = $id("diceSec");
+  if (puzzleGuard().lockDice) {
+    el.hidden = true;
+    el.textContent = "";
+    return;
+  }
   const next = upcomingDice(pos);
   el.hidden = next ? !next.rolls.length : pos.kind !== "line" || !!S.study.nodes[S.cur].edit;
   if (el.hidden) {
@@ -707,8 +3070,12 @@ function itemHTML({ r, part }) {
     }
     case "roll":
       return select(r, Array.from({ length: r.hi - r.lo }, (_, k) => r.lo + k).map((v) => [v, (r.lo ? (v / 2.55).toFixed(1) : 100 - v) + "% damage"]));
-    case "int":
-      return label(esc(r.label)) + (r.hi - r.lo <= 40 ? select(r, Array.from({ length: r.hi - r.lo }, (_, k) => [r.lo + k, String(r.lo + k)])) : `<span>${r.value}</span>`);
+    case "int": {
+      const isSleep = typeof r.key === "string" && r.key.startsWith("int:slp:");
+      const gen = S.rep?.gen ?? 9;
+      const fmt = (v) => isSleep ? E.formatSleepRollOption(v, gen) : String(v);
+      return label(esc(r.label)) + (r.hi - r.lo <= 40 ? select(r, Array.from({ length: r.hi - r.lo }, (_, k) => [r.lo + k, fmt(r.lo + k)])) : `<span>${esc(fmt(r.value))}</span>`);
+    }
     case "pick":
       return label(esc(r.label)) + select(r, r.options.map((o, k) => [k, o]));
     case "order": {
@@ -727,164 +3094,6 @@ function permutations(n) {
   };
   build([], [...Array(n).keys()]);
   return out;
-}
-
-// source/app/clean.js
-var str = (v, max = 100) => typeof v === "string" ? v.slice(0, max) : "";
-var int = (v, lo, hi, fallback) => Number.isInteger(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
-var STATS2 = ["hp", "atk", "def", "spa", "spd", "spe"];
-var stats = (o, max, fallback) => Object.fromEntries(STATS2.map((s) => [s, int(o?.[s], 0, max, fallback)]));
-var CHOICE = /^(move [1-4]( (mega|megax|megay|ultra|zmove|dynamax|terastallize))?|switch [1-6]|team [1-6]|pass)$/;
-function cleanSet(set, fallback) {
-  if (!set || typeof set !== "object") return JSON.parse(JSON.stringify(fallback));
-  const out = {
-    name: str(set.name, 40) || fallback.name,
-    species: str(set.species, 40) || fallback.species,
-    item: str(set.item, 40),
-    ability: str(set.ability, 40),
-    nature: str(set.nature, 20),
-    teraType: str(set.teraType, 20),
-    gender: str(set.gender, 2),
-    moves: (Array.isArray(set.moves) ? set.moves : []).slice(0, 4).map((m) => str(m, 40)),
-    evs: stats(set.evs, 255, 0),
-    ivs: stats(set.ivs, 31, 31),
-    level: int(set.level, 1, 100, 100),
-    itemGone: !!set.itemGone,
-    fixed: fallback.fixed
-  };
-  if (set.pasted) out.pasted = true;
-  return out;
-}
-function cleanSets(sets, base) {
-  return base.map((side, si) => side.map((b, k) => cleanSet(Array.isArray(sets?.[si]) ? sets[si][k] : null, b)));
-}
-function cleanForced(list) {
-  const value = (v) => typeof v === "boolean" || Number.isInteger(v) ? v : Array.isArray(v) && v.length <= 8 && v.every(Number.isInteger) ? v : void 0;
-  return (Array.isArray(list) ? list : []).slice(0, 200).map((f) => ({ key: str(f?.key, 200), value: value(f?.value) })).filter((f) => f.key && f.value !== void 0);
-}
-var KEY = /^[a-z0-9]{1,40}$/;
-var isKey = (v, table) => typeof v === "string" && KEY.test(v) && Object.keys(table).includes(v);
-function cleanEdit(e) {
-  if (!e || typeof e !== "object") return null;
-  const out = { mons: [], field: {}, sides: [{}, {}] };
-  for (const m of (Array.isArray(e.mons) ? e.mons : []).slice(0, 48)) {
-    if (!m || typeof m !== "object" || ![0, 1].includes(m.s) || !Number.isInteger(m.k) || m.k < 0 || m.k > 23) continue;
-    if (out.mons.some((x) => x.s === m.s && x.k === m.k)) continue;
-    const c = { s: m.s, k: m.k };
-    if (Number.isInteger(m.hp) && m.hp >= 0 && m.hp <= 100) c.hp = m.hp;
-    if (m.status === "" || E.EDIT_STATUSES.includes(m.status)) c.status = m.status;
-    if (m.boosts && typeof m.boosts === "object") {
-      const b = {};
-      for (const stat of E.EDIT_BOOSTS) if (Number.isInteger(m.boosts[stat]) && m.boosts[stat] >= -6 && m.boosts[stat] <= 6) b[stat] = m.boosts[stat];
-      if (Object.keys(b).length) c.boosts = b;
-    }
-    if (m.item === "" || typeof m.item === "string" && KEY.test(m.item) && E.Dex.items.get(m.item).exists && E.Dex.items.get(m.item).id === m.item) c.item = m.item;
-    if (Object.keys(c).length > 2) out.mons.push(c);
-  }
-  const f = e.field && typeof e.field === "object" ? e.field : {};
-  if (f.weather === "" || isKey(f.weather, E.EDIT_WEATHERS)) out.field.weather = f.weather;
-  if (f.terrain === "" || isKey(f.terrain, E.EDIT_TERRAINS)) out.field.terrain = f.terrain;
-  if (f.trickroom === 0 || f.trickroom === 1) out.field.trickroom = f.trickroom;
-  for (const si of [0, 1]) {
-    const conds = Array.isArray(e.sides) && e.sides[si] && typeof e.sides[si] === "object" ? e.sides[si] : {};
-    for (const [id, c] of Object.entries(E.EDIT_SIDE)) if (Number.isInteger(conds[id]) && conds[id] >= 0 && conds[id] <= c[2]) out.sides[si][id] = conds[id];
-  }
-  const empty = !out.mons.length && !Object.keys(out.field).length && out.sides.every((c) => !Object.keys(c).length);
-  return empty ? null : out;
-}
-function cleanStudy(raw, base) {
-  var _a;
-  const study = { rbv: 1, sets: cleanSets(raw?.sets, base), nodes: {}, kids: {}, notes: {}, seq: 0 };
-  if (str(raw?.name, 80).trim()) study.name = str(raw.name, 80).trim();
-  const nodes = raw?.nodes && typeof raw.nodes === "object" ? raw.nodes : {};
-  const ids = Object.keys(nodes).filter((id) => /^n\d{1,6}$/.test(id)).sort((a, b) => +a.slice(1) - +b.slice(1));
-  for (const id of ids) {
-    const n = nodes[id];
-    if (!n || typeof n !== "object") continue;
-    const parent = str(n.parent, 12);
-    if (!/^r\d{1,4}$/.test(parent) && !study.nodes[parent]) continue;
-    const edit = "edit" in n ? cleanEdit(n.edit) : null;
-    if ("edit" in n && (!edit || parent === "r0")) continue;
-    const choices = {};
-    if (!edit) {
-      for (const p of ["p1", "p2"]) if (typeof n.choices?.[p] === "string" && CHOICE.test(n.choices[p])) choices[p] = n.choices[p];
-    }
-    const seed = Array.isArray(n.seed) && n.seed.length === 4 && n.seed.every((x) => Number.isInteger(x) && x >= 0 && x < 65536) ? n.seed : [1, 2, 3, 4];
-    study.nodes[id] = {
-      id,
-      parent,
-      choices,
-      forced: edit ? [] : cleanForced(n.forced),
-      ...edit ? { edit } : { seed },
-      comment: str(n.comment, 2e3),
-      glyph: GLYPHS.includes(n.glyph) ? n.glyph : "",
-      .../^r/.test(parent) ? { sets: cleanSets(n.sets, base) } : {}
-    };
-    study.seq = Math.max(study.seq, +id.slice(1));
-  }
-  for (const id of Object.keys(study.nodes)) {
-    const parent = study.nodes[id].parent;
-    ((_a = study.kids)[parent] || (_a[parent] = [])).push(id);
-  }
-  for (const [parent, list] of Object.entries(study.kids)) {
-    const order = Array.isArray(raw?.kids?.[parent]) ? raw.kids[parent] : [];
-    list.sort((a, b) => (order.indexOf(a) + 1 || 1e9) - (order.indexOf(b) + 1 || 1e9));
-  }
-  for (const [id, note] of Object.entries(raw?.notes && typeof raw.notes === "object" ? raw.notes : {})) {
-    if (/^r\d{1,4}$/.test(id)) study.notes[id] = { comment: str(note?.comment, 2e3), glyph: GLYPHS.includes(note?.glyph) ? note.glyph : "" };
-  }
-  if (raw?.meta && typeof raw.meta === "object") {
-    study.meta = {
-      format: str(raw.meta.format),
-      players: (Array.isArray(raw.meta.players) ? raw.meta.players : []).slice(0, 2).map((p) => str(p, 40)),
-      ...typeof raw.meta.log === "string" ? { log: raw.meta.log } : {},
-      .../^[a-z0-9-]{1,120}$/.test(raw.meta.replayId || "") ? { replayId: raw.meta.replayId } : {},
-      ...raw.meta.shared ? { shared: true } : {}
-    };
-  }
-  if (Number.isFinite(raw?.opened)) study.opened = raw.opened;
-  return study;
-}
-var MAX_CHAPTERS = 64;
-var CHAPTER_KEY = /^[\w-]{1,120}(~[a-z0-9]{1,13})?$/;
-var REPLAY_ID = /^[a-z0-9-]{1,120}$/;
-var MAX_LOG = 4e6;
-function cleanCollection(raw) {
-  const chapters = [], seen = /* @__PURE__ */ new Set();
-  for (const ch of (Array.isArray(raw?.chapters) ? raw.chapters : []).slice(0, MAX_CHAPTERS)) {
-    const key = str(ch?.key, 140);
-    if (!CHAPTER_KEY.test(key) || seen.has(key)) continue;
-    seen.add(key);
-    const title = str(ch.title, 80).trim();
-    const log = typeof ch.log === "string" && ch.log.length <= MAX_LOG ? ch.log : null;
-    chapters.push({ key, ...title ? { title } : {}, ...log ? { log } : {}, ...log && Array.isArray(ch.teams) ? { teams: looseSets(ch.teams) } : {} });
-  }
-  const out = { name: str(raw?.name, 80).trim() || "Study", chapters };
-  if (chapters.some((ch) => ch.key === raw?.last)) out.last = raw.last;
-  if (Number.isFinite(raw?.opened)) out.opened = raw.opened;
-  if (raw?.shared) out.shared = true;
-  return out;
-}
-function cleanStudyLink(raw) {
-  const chapters = [];
-  for (const ch of (Array.isArray(raw?.chapters) ? raw.chapters : []).slice(0, MAX_CHAPTERS)) {
-    if (!ch || typeof ch !== "object") continue;
-    const id = typeof ch.id === "string" && REPLAY_ID.test(ch.id) ? ch.id : null;
-    const log = !id && typeof ch.log === "string" && ch.log.length <= MAX_LOG ? ch.log : null;
-    if (!id && !log) continue;
-    chapters.push({ ...id ? { id } : { log }, title: str(ch.title, 80).trim(), study: ch.study && typeof ch.study === "object" && !Array.isArray(ch.study) ? ch.study : null });
-  }
-  return { name: str(raw?.name, 80).trim() || "Study", chapters };
-}
-var looseSets = (s) => [0, 1].map((si) => (Array.isArray(s?.[si]) ? s[si] : []).slice(0, 24).map((set) => set && typeof set === "object" ? cleanSet(set, { name: "", species: "" }) : null));
-function cleanChapterStudy(raw) {
-  const sets = looseSets;
-  const study = cleanStudy(raw, [[], []]);
-  study.sets = sets(raw?.sets);
-  for (const [id, n] of Object.entries(study.nodes)) if (n.sets) n.sets = sets(raw.nodes[id].sets);
-  delete study.meta;
-  delete study.opened;
-  return study;
 }
 
 // source/app/editor.js
@@ -929,8 +3138,10 @@ function monHTML(si, m) {
   const levels = Array.from({ length: 13 }, (_, k) => [6 - k, (6 - k > 0 ? "+" : "") + (6 - k)]);
   const stuck = m.fainted && m.active;
   const head = `<div class="rb-edhd"><span class="rb-picon" style="${icon2(m.species)}"></span><b class="nm">${esc(m.name)}</b><span class="rb-hpbar" aria-hidden="true"><span class="hp-${hpColor(m.hp)}" style="width:${m.hp}%"></span></span><label class="rb-edhp"><input class="textbox" type="number" min="0" max="100" step="1" inputmode="numeric" data-f="hp" value="${m.hp}" ${stuck ? "disabled" : ""} aria-label="${esc(m.name)} HP">%</label>` + select2(`data-f="status" aria-label="${esc(m.name)} status" ${m.fainted ? "disabled" : ""}`, ["", ...options.statuses].map((s) => [s, STATUS_NAMES[s]]), m.status, "rb-edst st-" + (m.status || "none")) + `</div>`;
+  const slpVal = m.sleepTurns ?? options.sleepRange.defaultTurns;
+  const slpRow = `<label class="rb-edslp" ${m.status === "slp" && !m.fainted ? "" : "hidden"}><span>Sleep</span>` + select2(`data-f="sleepTurns" aria-label="${esc(m.name)} remaining sleep turns" ${m.fainted ? "disabled" : ""}`, options.sleepTurns, slpVal) + `</label>`;
   const extra = m.active ? `<div class="rb-edboosts">${options.boosts.map((b) => `<label><span>${STAT[b]}</span>` + select2(`data-boost="${b}" aria-label="${esc(m.name)} ${STAT[b]}"`, levels, m.boosts[b] || 0, (m.boosts[b] || 0) > 0 ? "up" : (m.boosts[b] || 0) < 0 ? "down" : "") + `</label>`).join("")}</div>` + (options.items ? `<label class="rb-editem"><span>Item</span><input class="textbox" data-f="item" list="${heldItems(state.gen)}" value="${esc(m.itemName)}" autocomplete="off" aria-label="${esc(m.name)} item"></label>` : "") : "";
-  return `<div class="rb-edmon ${m.active ? "on" : ""} ${m.fainted ? "fnt" : ""}" data-s="${si}" data-k="${m.k}">${head}${extra}</div>`;
+  return `<div class="rb-edmon ${m.active ? "on" : ""} ${m.fainted ? "fnt" : ""}" data-s="${si}" data-k="${m.k}">${head}${slpRow}${extra}</div>`;
 }
 function sideHTML(si) {
   const side = at.state.sides[si];
@@ -963,6 +3174,8 @@ function render() {
   };
   for (const s of el.querySelectorAll("[data-f=status]")) s.onchange = () => {
     s.className = s.className.replace(/st-\w+/, "st-" + (s.value || "none"));
+    const slp = s.closest(".rb-edmon").querySelector(".rb-edslp");
+    if (slp) slp.hidden = s.value !== "slp";
   };
   for (const s of el.querySelectorAll("[data-boost]")) s.onchange = () => {
     s.classList.toggle("up", +s.value > 0);
@@ -992,6 +3205,11 @@ function collect() {
     }
     const st = row.querySelector("[data-f=status]");
     if (!st.disabled && st.value !== m.status && c.hp !== 0) c.status = st.value;
+    const slpBox = row.querySelector("[data-f=sleepTurns]");
+    if (slpBox && !st.disabled && st.value === "slp" && c.hp !== 0) {
+      const turns = +slpBox.value;
+      if (Number.isInteger(turns) && (st.value !== m.status || turns !== m.sleepTurns)) c.sleepTurns = turns;
+    }
     for (const b of row.querySelectorAll("[data-boost]")) {
       if (+b.value !== (m.boosts[b.dataset.boost] || 0)) (c.boosts || (c.boosts = {}))[b.dataset.boost] = +b.value;
     }
@@ -1073,7 +3291,7 @@ function placesOf(pos, si, req) {
 var benchFree = (req, taken) => req.side.pokemon.map((p, n) => n).filter((n) => !req.side.pokemon[n].active && !/fnt/.test(req.side.pokemon[n].condition) && !taken.includes(n + 1));
 var switchedIn = (pick) => pick && /^switch \d+$/.test(pick) ? +pick.split(" ")[1] : 0;
 function playedPick(pos, si, place, req) {
-  if (pos.kind === "line" || isFresh()) return null;
+  if (pos.kind === "line" || isFresh() || S.puzzle) return null;
   const played = playedChoice(pos.t, si, place);
   if (!played) return null;
   const nth = (name) => req.side.pokemon.findIndex((p) => nameOf(p.ident) === name) + 1;
@@ -1136,18 +3354,21 @@ function renderPicker(pos) {
     return;
   }
   const battle = pos.battle;
+  const guard = puzzleGuard();
   const turnLabel = turnLabelOf(pos);
   const doubles = doublesBattle(pos) || !battle && S.rep.lines.includes("|gametype|doubles");
   let groups2, playable = false;
   if (!battle || battle.ended) {
     const why = battle?.ended ? "The battle is over" : watchOnly() ? "This format can only be watched" : pos.t > S.rep.lastTurn ? "End of the replay" : "";
     const playing = isPlaying();
-    groups2 = why ? [`<span class="rb-dim">${why}</span>`] : [0, 1].map((si) => `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>` + (doubles ? [0, 1] : [0]).map((place) => `<button type="button" class="rb-slot quiet" ${playing ? `data-slot="${si}" data-place="${place}"` : "disabled"}>&hellip;</button>`).join("") + `</div>`);
+    const sides = guard.hideOppPicker ? [S.puzzle.mySide] : [0, 1];
+    groups2 = why ? [`<span class="rb-dim">${why}</span>`] : sides.map((si) => `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>` + (doubles ? [0, 1] : [0]).map((place) => `<button type="button" class="rb-slot quiet" ${playing ? `data-slot="${si}" data-place="${place}"` : "disabled"}>&hellip;</button>`).join("") + `</div>`);
   } else {
     const need = [0, 1].map((si) => requestOf(pos, si));
     const turn = barTurn(pos);
     playable = !!turn;
-    groups2 = [0, 1].map((si) => {
+    const sides = guard.hideOppPicker ? [S.puzzle.mySide] : [0, 1];
+    groups2 = sides.map((si) => {
       const req = need[si];
       const head = `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>`;
       if (!req) return head + `<button type="button" class="rb-slot quiet" disabled>waiting</button></div>`;
@@ -1160,11 +3381,11 @@ function renderPicker(pos) {
     });
   }
   const keep = focusKey(el);
-  el.innerHTML = `<div class="rb-bar ${doubles ? "doubles" : ""}"><span class="rb-turn">${turnLabel}</span><div class="rb-slots">${groups2.join("")}</div><button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) ? "" : "disabled"}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button><button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? "" : "disabled"}><i class="fa fa-play" aria-hidden="true"></i> Play turn</button></div>` + (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : "") + menuHTML(pos);
+  el.innerHTML = `<div class="rb-bar ${doubles ? "doubles" : ""}"><span class="rb-turn">${turnLabel}</span><div class="rb-slots">${groups2.join("")}</div><button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) && !guard.lockEdit ? "" : "disabled"}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button><button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? "" : "disabled"}><i class="fa fa-play" aria-hidden="true"></i> ${guard.active ? "Submit" : "Play turn"}</button></div>` + (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : "") + menuHTML(pos);
   restoreFocus(el, keep);
   for (const b of el.querySelectorAll("[data-slot]")) b.onclick = (e) => {
     e.stopPropagation();
-    openMenu(pos, +b.dataset.slot, +(b.dataset.place || 0));
+    openMenu(pos, +b.dataset.slot, +(b.dataset.place || 0), e.detail === 0);
   };
   $id("btnPlayTurn").onclick = () => {
     if (playable) playTurn(pos);
@@ -1175,6 +3396,7 @@ function renderPicker(pos) {
   };
   wireMenu(pos);
 }
+var lastOpenByKeyboard = false;
 function focusKey(el) {
   const a = document.activeElement;
   if (!a || !el.contains(a)) return null;
@@ -1182,14 +3404,18 @@ function focusKey(el) {
   return a.id ? "#" + a.id : a.dataset.slot !== void 0 ? `[data-slot="${a.dataset.slot}"][data-place="${a.dataset.place || 0}"]` : attr ? `.rb-menu [${attr}="${a.getAttribute(attr)}"]` : "";
 }
 function restoreFocus(el, keep) {
+  const fromKb = lastOpenByKeyboard;
+  lastOpenByKeyboard = false;
   if (keep === null) return;
   const menu = el.querySelector(".rb-menu"), same2 = keep && el.querySelector(keep);
-  const to = menu ? same2 && menu.contains(same2) ? same2 : menu.querySelector("[data-pick]:not(:disabled), [data-target]:not(:disabled)") : same2 && !same2.closest(".rb-menu") ? same2 : null;
+  const to = menu ? same2 && menu.contains(same2) ? same2 : fromKb ? menu.querySelector("[data-pick]:not(:disabled), [data-target]:not(:disabled)") : same2 : same2 && !same2.closest(".rb-menu") ? same2 : null;
   to?.focus();
+  if (typeof BattleTooltips !== "undefined") BattleTooltips.hideTooltip();
 }
-function openMenu(pos, si, place) {
+function openMenu(pos, si, place, byKeyboard = false) {
   const key = keyOf(si, place);
   S.aim = null;
+  lastOpenByKeyboard = !!byKeyboard;
   if (isPlaying()) {
     S.psb.pause();
     S.menu = key;
@@ -1209,6 +3435,11 @@ function closeMenu() {
 var menuSlot = () => S.menu ? { si: +S.menu[1] - 1, place: "abc".indexOf(S.menu[2]) } : null;
 function menuHTML(pos) {
   const at2 = menuSlot();
+  const guard = puzzleGuard();
+  if (at2 && guard.hideOppPicker && at2.si !== S.puzzle.mySide) {
+    setTooltipRequest(null);
+    return "";
+  }
   const req = at2 && pos.battle && !pos.battle.ended ? requestOf(pos, at2.si) : null;
   if (!req || !placesOf(pos, at2.si, req).includes(at2.place)) {
     setTooltipRequest(null);
@@ -1303,8 +3534,9 @@ function moveButtons(pos, si, place, req, active, s, taken) {
   const k = teamIndex(si, active);
   const known = k >= 0 ? S.base[si][k].fixed.moves.map(E.toID) : [];
   const pasted = k >= 0 && (pos.kind === "line" ? lineSets(S.cur) : S.study.sets)[si][k].pasted;
+  const guard = puzzleGuard();
   const foes = pos.battle.sides[1 - si].active.map((p, f) => p && !p.fainted ? f : -1).filter((f) => f >= 0);
-  const calcs = mode ? [] : doublesBattle(pos) ? foes.map((f) => E.damageCalcs(pos.battle, si, place, f)) : [E.damageCalcs(pos.battle, si)];
+  const calcs = mode || guard.hideFoeCalcs ? [] : doublesBattle(pos) ? foes.map((f) => E.damageCalcs(pos.battle, si, place, f)) : [E.damageCalcs(pos.battle, si)];
   const transformed = pos.battle.sides[si].active[place]?.transformed;
   const moves = act.moves.map((m, i) => {
     const pick = "move " + (i + 1);
@@ -1313,7 +3545,7 @@ function moveButtons(pos, si, place, req, active, s, taken) {
     const name = !as ? m.move : shown.exists ? shown.name : as.move;
     const type = (shown?.exists ? shown : E.Dex.moves.get(m.id || m.move)).type || "Normal";
     const was = playedHere(s, pick);
-    const guessed = k >= 0 && !pasted && !transformed && !known.includes(E.toID(m.move)) && !["struggle", "recharge"].includes(E.toID(m.move));
+    const guessed = !guard.active && k >= 0 && !pasted && !transformed && !known.includes(E.toID(m.move)) && !["struggle", "recharge"].includes(E.toID(m.move));
     const note = guessed ? "Guessed" : was ? "Used in the replay" : "";
     const disabled = m.disabled || m.pp === 0 || mode === "zmove" && !as;
     const ranges = calcs.map((c, j) => c[i] && { ...c[i], foe: doublesBattle(pos) ? pos.battle.sides[1 - si].active[foes[j]] : null }).filter(Boolean);
@@ -1417,6 +3649,24 @@ function sideChoice(pos, si, req, picks) {
 function barTurn(pos) {
   const battle = pos.battle;
   if (!battle || battle.ended || watchOnly()) return null;
+  const guard = puzzleGuard();
+  if (guard.active) {
+    const si = S.puzzle.mySide, req = requestOf(pos, si);
+    if (!req) return null;
+    const places = placesOf(pos, si, req);
+    const picks = places.map((place) => slot(pos, si, place, req));
+    if (!picks.length || picks.some((s) => !s.pick)) return null;
+    const onReplay2 = pos.kind === "turn" || pos.kind === "preview";
+    return {
+      puzzle: true,
+      myPick: picks[0].pick,
+      myGimmick: picks[0].gimmick,
+      choices: { [pid(si)]: sideChoice(pos, si, req, picks) },
+      replay: false,
+      parent: onReplay2 ? "r" + pos.t : S.cur,
+      sets: onReplay2 ? S.study.sets : void 0
+    };
+  }
   const need = [0, 1].map((si) => requestOf(pos, si));
   if (!need.some(Boolean)) return null;
   const choices = {}, onReplay = pos.kind === "turn" || pos.kind === "preview";
@@ -1434,6 +3684,10 @@ function barTurn(pos) {
 function playTurn(pos) {
   const turn = barTurn(pos);
   if (!turn) return;
+  if (turn.puzzle) {
+    submitPuzzleMove(pos, turn.myPick, turn.myGimmick);
+    return;
+  }
   const reset = () => {
     clearPicks();
     S.err = "";
@@ -1632,7 +3886,7 @@ function renderStudyPanel() {
 }
 function renderNote(pos) {
   const el = $id("noteSec");
-  el.hidden = !S.rep;
+  el.hidden = !S.rep || puzzleGuard().active;
   if (el.hidden) return;
   if (document.activeElement?.id === "comment" && el.dataset.at === S.cur) return;
   el.dataset.at = S.cur;
@@ -1800,6 +4054,7 @@ function renderNow() {
     S.err = e.message || String(e);
     pos = { kind: "replay", t: isReplayPos(S.cur) ? replayTurn(S.cur) : 0 };
   }
+  renderPuzzlePanel(pos);
   renderPicker(pos);
   renderDice(pos);
   renderNote(pos);
@@ -1866,828 +4121,13 @@ function onOutsideClick(e) {
   if (!e.target.closest("#pickSec") && closeMenu()) renderNow();
 }
 
-// source/app/landing.js
-function renderLanding() {
-  renderStudies();
-  renderRecent();
-  $id("openUrl").focus();
-}
-function wireLanding() {
-  $id("openForm").onsubmit = (e) => {
-    e.preventDefault();
-    const id = replayIdFrom($id("openUrl").value);
-    $id("openErr").textContent = id ? "" : "Not a replay link.";
-    if (id) visit(id);
-  };
-  $id("btnPasteLog").onclick = () => $id("btnLoad").click();
-  wireFormatMenu();
-  $id("freshForm").onsubmit = async (e) => {
-    e.preventDefault();
-    $id("freshErr").textContent = "";
-    try {
-      const rejected = await startFresh($id("freshFormat").value, [$id("freshTeam1").value, $id("freshTeam2").value]);
-      if (rejected) showRejected(rejected);
-    } catch (err) {
-      showPage("landing");
-      $id("freshErr").textContent = err.message || String(err);
-    }
-  };
-  $id("btnRejectedOk").onclick = () => {
-    $id("rejected").hidden = true;
-  };
-  $id("searchForm").onsubmit = (e) => {
-    e.preventDefault();
-    search();
-  };
-  $id("btnMore").onclick = () => search(lastResult);
-  fetch("stats/index.json").then((r) => r.json()).then((formats) => {
-    const d = document.createElement("datalist");
-    d.id = "dl-formats";
-    d.innerHTML = Object.keys(formats).map((f) => `<option value="${f}">`).join("");
-    document.body.appendChild(d);
-  }).catch(() => {
-  });
-}
-function showRejected(rejected) {
-  $id("rejectedText").innerHTML = rejected.map((r) => `<p><strong>${esc(r.team)}</strong><br>${esc(r.message)}</p>`).join("");
-  $id("rejected").hidden = false;
-  $id("btnRejectedOk").focus();
-}
-function wireFormatMenu() {
-  const button = $id("btnFormat"), menu = $id("formatMenu"), value = $id("freshFormat");
-  let sections = null;
-  const open = () => {
-    try {
-      return new Set(JSON.parse(stored("rb-format-open", "[]")));
-    } catch {
-      return /* @__PURE__ */ new Set();
-    }
-  };
-  const render2 = (query = "") => {
-    const q = query.trim().toLowerCase(), shown = open();
-    const current = sections.find((s) => s.formats.some((f) => f.id === value.value))?.section;
-    menu.innerHTML = `<input class="textbox" id="formatSearch" placeholder="Search" aria-label="Search formats" value="${esc(query)}">` + sections.map((s) => {
-      const formats = q ? s.formats.filter((f) => f.full.toLowerCase().includes(q) || f.id.includes(q.replace(/[^a-z0-9]/g, ""))) : s.formats;
-      if (!formats.length) return "";
-      const expanded = !!q || shown.has(s.section) || !shown.size && s.section === current;
-      return `<div class="rb-fsec"><button type="button" class="rb-fhead" data-sec="${esc(s.section)}" aria-expanded="${expanded}"><i class="fa fa-caret-${expanded ? "down" : "right"}" aria-hidden="true"></i>${esc(s.section)}<small>${formats.length}</small></button><div class="rb-fitems" ${expanded ? "" : "hidden"}>${formats.map((f) => `<button type="button" class="rb-fitem ${f.id === value.value ? "cur" : ""}" data-format="${esc(f.id)}" title="${esc(f.full)}">${esc(f.name)}</button>`).join("")}</div></div>`;
-    }).join("");
-    const search2 = $id("formatSearch");
-    search2.oninput = () => {
-      render2(search2.value);
-      const again = $id("formatSearch");
-      again.focus();
-      again.setSelectionRange(again.value.length, again.value.length);
-    };
-    for (const h of menu.querySelectorAll("[data-sec]")) h.onclick = () => {
-      const now = open();
-      if (!now.size && h.dataset.sec === current) now.add(current);
-      if (now.has(h.dataset.sec)) now.delete(h.dataset.sec);
-      else now.add(h.dataset.sec);
-      store("rb-format-open", JSON.stringify([...now]));
-      render2(search2.value);
-    };
-    for (const b of menu.querySelectorAll("[data-format]")) b.onclick = () => {
-      value.value = b.dataset.format;
-      $id("formatName").textContent = b.title;
-      close2();
-    };
-  };
-  const raise = (up) => button.closest(".rb-sheet")?.classList.toggle("rb-raised", up);
-  const close2 = () => {
-    menu.hidden = true;
-    button.setAttribute("aria-expanded", "false");
-    raise(false);
-  };
-  button.onclick = async (e) => {
-    e.stopPropagation();
-    if (!menu.hidden) {
-      close2();
-      return;
-    }
-    await S.ready;
-    sections || (sections = E.freshFormats());
-    render2();
-    menu.hidden = false;
-    button.setAttribute("aria-expanded", "true");
-    raise(true);
-    menu.querySelector(".rb-fitem.cur")?.scrollIntoView({ block: "nearest" });
-  };
-  menu.onclick = (e) => e.stopPropagation();
-  document.addEventListener("click", () => {
-    if (!menu.hidden) close2();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !menu.hidden) {
-      close2();
-      button.focus();
-    }
-  });
-}
-var ago = (ms) => {
-  const min = (Date.now() - ms) / 6e4;
-  if (min < 1) return "just now";
-  if (min < 60) return `${Math.floor(min)} min ago`;
-  if (min < 60 * 24) return `${Math.floor(min / 60)} h ago`;
-  return date(ms);
-};
-var date = (ms) => new Date(ms).toLocaleDateString(void 0, { year: "numeric", month: "short", day: "numeric" });
-function savedStudies() {
-  const out = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      if (!k.startsWith("rbv:")) continue;
-      try {
-        const study = JSON.parse(localStorage.getItem(k));
-        out.push({ key: k.slice(4), meta: study.meta || {}, name: typeof study.name === "string" ? study.name : "", lines: Object.keys(study.nodes || {}).length, opened: study.opened || 0 });
-      } catch {
-      }
-    }
-  } catch {
-  }
-  return out.sort((a, b) => b.opened - a.opened);
-}
-var players = (list) => (list || []).map((p) => `<strong>${esc(p)}</strong>`).join(" vs. ");
-var entry = (key, details, who, end = "") => `<a class="blocklink" href="?r=${encodeURIComponent(key)}" data-visit="${esc(key)}"><span><small>${details}</small><br>${who}</span>${end}</a>`;
-var opensHere = (e) => !(e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1);
-var removeArmed = null;
-function renderRecent() {
-  const list = $id("recent");
-  const studies = savedStudies();
-  list.innerHTML = studies.length ? studies.map((s) => {
-    const lines = s.lines ? ` \xB7 ${s.lines} line${s.lines > 1 ? "s" : ""}` : "";
-    const details = `${esc(s.meta.format || s.key)}${s.name ? " \xB7 " + (s.meta.players || []).map(esc).join(" vs. ") : ""}`;
-    return entry(
-      s.key,
-      `${details}${s.meta.shared ? " \xB7 shared with you" : ""}${lines}${s.opened ? " \xB7 " + ago(s.opened) : ""}`,
-      s.name ? `<strong>${esc(s.name)}</strong>` : players(s.meta.players),
-      `<button class="rb-linkbtn" data-remove="${esc(s.key)}">${removeArmed === s.key ? "Remove for good?" : "Remove"}</button>`
-    );
-  }).join("") : `<p class="rb-dim">Nothing yet. <a href="?r=${SAMPLE}" data-visit="${SAMPLE}">Open a sample replay</a></p>`;
-  for (const link of list.querySelectorAll("[data-visit]")) link.onclick = (e) => {
-    if (e.target.closest("[data-remove]") || !opensHere(e)) return;
-    e.preventDefault();
-    visit(link.dataset.visit);
-  };
-  for (const b of list.querySelectorAll("[data-remove]")) b.onclick = (e) => {
-    e.preventDefault();
-    if (removeArmed === b.dataset.remove) {
-      unstore("rbv:" + b.dataset.remove);
-      removeArmed = null;
-      if (S.key === b.dataset.remove) S.key = "";
-    } else removeArmed = b.dataset.remove;
-    renderRecent();
-  };
-}
-var lastResult = null;
-async function search(after) {
-  const user = $id("searchUser").value.trim(), format = $id("searchFormat").value.trim();
-  const list = $id("searchResults"), err = $id("searchErr");
-  err.textContent = "";
-  if (!user && !format) {
-    err.textContent = "Enter a username or a format.";
-    return;
-  }
-  const q = new URLSearchParams();
-  if (user) q.set("user", user);
-  if (format) q.set("format", format);
-  if (after) q.set("before", after.uploadtime);
-  let found;
-  try {
-    const r = await fetch("https://replay.pokemonshowdown.com/search.json?" + q);
-    if (!r.ok) throw new Error();
-    found = await r.json();
-  } catch {
-    err.textContent = "Could not search replays.";
-    return;
-  }
-  const more = found.length > 50;
-  found = found.slice(0, 50);
-  lastResult = found[found.length - 1];
-  const entries = found.map((x) => entry(
-    x.id,
-    esc(x.format) + (x.rating ? ` \xB7 Rating: ${x.rating}` : ""),
-    players(x.players),
-    `<small>${date(x.uploadtime * 1e3)}</small>`
-  )).join("");
-  if (!after) list.innerHTML = "";
-  list.insertAdjacentHTML("beforeend", entries || `<p class="rb-dim">No replays found.</p>`);
-  list.hidden = false;
-  $id("searchMore").hidden = !more;
-  for (const link of list.querySelectorAll("[data-visit]")) link.onclick = (e) => {
-    if (!opensHere(e)) return;
-    e.preventDefault();
-    visit(link.dataset.visit);
-  };
-}
-
-// source/app/load.js
-var SAMPLE = "oumonotype-82345404";
-async function route() {
-  let key = new URLSearchParams(location.search).get("r");
-  const shared = location.hash.startsWith("#s="), sharedChapters = location.hash.startsWith("#c="), inStudy = studyInAddress();
-  showPage(key || shared || sharedChapters || inStudy ? "viewer" : "landing");
-  if (!key && !shared && !sharedChapters && !inStudy) {
-    renderLanding();
-    return;
-  }
-  await S.ready;
-  try {
-    if (sharedChapters) key = await openSharedStudy();
-    else if (!key && !shared) key = startOfStudy(inStudy);
-    renderChapterBar(shared ? null : key);
-    if (shared) await openSharedLink();
-    else if (key !== S.key) await openKey(key);
-    renderChapterBar();
-  } catch (e) {
-    history.replaceState(null, "", location.pathname);
-    showPage("landing");
-    renderLanding();
-    $id("openErr").textContent = e.message || String(e);
-  }
-}
-function visit(key) {
-  history.pushState(null, "", "?r=" + encodeURIComponent(key));
-  route();
-}
-function showPage(page) {
-  $id("landing").hidden = page !== "landing";
-  $id("viewer").hidden = $id("viewerBtns").hidden = page !== "viewer";
-  document.body.dataset.page = page;
-  if (page === "landing") document.title = "Replay Study";
-}
-async function openKey(key) {
-  const saved = loadSaved(key), meta = saved?.meta || {}, kept = !saved && keptChapter(key);
-  if (meta.log) await loadText(meta.log, { key });
-  else if (kept) await loadText(kept.log, { key, known: kept.teams });
-  else {
-    const id = meta.replayId || key.split("~")[0];
-    await loadText(await fetchReplay(id), { replayId: id, key });
-  }
-}
-async function loadText(text, { shown = false, replayId = null, study = null, key = null, shared = false, known = null } = {}) {
-  const t = String(text || "").trim();
-  let exported = null;
-  if (t.startsWith("{")) {
-    try {
-      const j = JSON.parse(t);
-      if (j && j.rbv && j.log) exported = j;
-    } catch {
-    }
-  }
-  const rep = E.parseReplayInput(exported ? exported.log : t);
-  S.rep = rep;
-  S.replayId = replayId;
-  S.key = key || replayKey(rep);
-  S.lines.clear();
-  S.replayPos.clear();
-  S.realDice.clear();
-  S.stats = await fetchStats(rep.formatid);
-  S.cbEnd = E.clientAt(rep, rep.lastTurn + 1);
-  S.base = E.revealedTeams(rep).map((team) => team.map((k) => E.suggestSet(k, S.stats, rep.gen)));
-  const raw = study || exported?.study || loadSaved(S.key);
-  const full = known || isFresh(rep) && raw?.sets;
-  if (full) S.base = S.base.map((side, si) => side.map((b) => {
-    const s = (full[si] || []).find((x) => x && x.name === b.name);
-    return s ? { ...b, ...s, pasted: true, fixed: { moves: s.moves.filter(Boolean), item: true, ability: true, tera: true } } : b;
-  }));
-  S.study = cleanStudy(raw || newStudy(), S.base);
-  const was = S.study.meta || {};
-  S.study.meta = {
-    format: rep.tier || rep.formatid,
-    players: [S.cbEnd.p1.name, S.cbEnd.p2.name],
-    ...replayId ? { replayId } : { log: rep.lines.join("\n") },
-    ...shared || was.shared ? { shared: true } : {}
-  };
-  S.study.opened = Date.now();
-  save();
-  document.title = `${S.study.name || S.study.meta.players.join(" vs. ")} - Replay Study`;
-  clearPicks();
-  S.err = "";
-  if (!shown) S.psMode = "";
-  S.cur = "";
-  go(full && rep.lastTurn >= 1 ? "r1" : "r0");
-}
-async function startFresh(format, teamTexts) {
-  const validator = import("./validator.js");
-  validator.catch(() => {
-  });
-  await S.ready;
-  const texts = await Promise.all(teamTexts.map((t) => pasteText(t)));
-  const teams = texts.map((t, si) => {
-    const sets2 = E.parseTeam(t);
-    if (!sets2.length) throw new Error(`Team ${si + 1}: no Pok\xE9mon found.`);
-    return sets2;
-  });
-  const formatid = String(format || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "") || "gen9ou";
-  const rejected = (await validator).rejections(formatid, texts).map((message, si) => message && { team: `Team ${si + 1}`, message }).filter(Boolean);
-  if (rejected.length) return rejected;
-  const { log, sets } = E.freshBattle(formatid, teams);
-  showPage("viewer");
-  await loadText(log, { known: sets });
-  history.pushState(null, "", "?r=" + encodeURIComponent(S.key));
-  renderChapterBar();
-}
-var replayKey = (rep) => rep.meta.id || "log-" + hash(rep.lines.slice(0, 40).join("\n") + rep.lines.length);
-var statsIndex = null;
-async function fetchStats(formatid) {
-  try {
-    statsIndex || (statsIndex = fetch("stats/index.json").then((r2) => r2.json()));
-    const id = E.statsFormat(formatid, await statsIndex);
-    if (!id) return null;
-    const r = await fetch("stats/" + id + ".json");
-    return r.ok ? await r.json() : null;
-  } catch {
-    statsIndex = null;
-    return null;
-  }
-}
-function replayIdFrom(s) {
-  const m = String(s || "").trim().replace(/[?#].*$/, "").replace(/\.(json|log|html)$/, "").match(/^(?:https?:\/\/)?(?:replay\.pokemonshowdown\.com|psim\.us\/r)\/([a-z0-9-]+)$/i);
-  return m ? m[1] : null;
-}
-async function fetchReplay(id) {
-  const r = await fetch(`https://replay.pokemonshowdown.com/${id}.json`);
-  if (!r.ok) throw new Error(r.status === 404 ? "Replay not found (it may be private or deleted)." : `Could not load the replay (${r.status}).`);
-  return r.text();
-}
-var shareable = () => ({ ...S.study, meta: void 0, opened: void 0 });
-async function shareLink() {
-  const byId = S.replayId && !/pw$/.test(S.replayId);
-  const payload = { rbv: 1, study: shareable(), ...byId ? { id: S.replayId } : { log: S.rep.lines.join("\n") } };
-  const stream = new Blob([JSON.stringify(payload)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  const data = btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-  return location.origin + location.pathname + "#s=" + data;
-}
-async function openSharedLink() {
-  const m = /^#s=([\w-]+)$/.exec(location.hash);
-  if (!m) return;
-  const binary = atob(m[1].replace(/-/g, "+").replace(/_/g, "/"));
-  const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  const payload = JSON.parse(await new Response(stream).text());
-  const text = payload.id ? await fetchReplay(payload.id) : payload.log;
-  const key = sharedKey(replayKey(E.parseReplayInput(text)), payload.study);
-  await loadText(text, { replayId: payload.id || null, study: payload.study, key, shared: true });
-  history.replaceState(null, "", "?r=" + encodeURIComponent(S.key));
-}
-function sharedKey(own, study) {
-  const mine = loadSaved(own);
-  const hasWork = (s) => s && (Object.keys(s.nodes || {}).length || Object.values(s.notes || {}).some((n) => n?.comment || n?.glyph));
-  return hasWork(mine) && JSON.stringify(mine.nodes) !== JSON.stringify(study?.nodes) ? own + "~" + hash(JSON.stringify(study || {})) : own;
-}
-function wireDialogs() {
-  const loader = $id("loader"), sharer = $id("sharer");
-  $id("btnLoad").onclick = () => {
-    loader.hidden = false;
-    $id("loadErr").textContent = "";
-    $id("replayUrl").focus();
-  };
-  $id("btnShare").onclick = async () => {
-    $id("exportBox").value = JSON.stringify({ rbv: 1, log: S.rep.lines.join("\n"), study: shareable() });
-    $id("shareLink").value = await shareLink();
-    $id("copyMsg").textContent = "";
-    sharer.hidden = false;
-    $id("btnCopyLink").focus();
-  };
-  $id("fileIn").onchange = async () => {
-    const f = $id("fileIn").files[0];
-    if (f) $id("pasteBox").value = await f.text();
-  };
-  $id("btnDoLoad").onclick = () => loadFrom(async () => {
-    const id = replayIdFrom($id("replayUrl").value) || replayIdFrom($id("pasteBox").value);
-    return id ? { text: await fetchReplay(id), replayId: id } : { text: $id("pasteBox").value };
-  });
-  $id("replayUrl").onkeydown = (e) => {
-    if (e.key === "Enter") $id("btnDoLoad").click();
-  };
-  $id("btnSample").onclick = () => {
-    $id("loader").hidden = true;
-    visit(SAMPLE);
-  };
-  $id("btnCancel").onclick = () => {
-    loader.hidden = true;
-  };
-  const copy = async (box, done) => {
-    try {
-      await navigator.clipboard.writeText(box.value);
-      $id("copyMsg").textContent = done;
-    } catch {
-      box.select();
-      $id("copyMsg").textContent = "Press Ctrl+C to copy";
-    }
-  };
-  $id("btnCopyLink").onclick = () => copy($id("shareLink"), "Link copied");
-  $id("btnCopy").onclick = () => copy($id("exportBox"), "Text copied");
-  $id("btnCloseShare").onclick = () => {
-    sharer.hidden = true;
-  };
-  for (const modal of [loader, sharer, $id("importer"), $id("rejected")]) {
-    modal.addEventListener("click", (e) => {
-      if (e.target === modal) modal.hidden = true;
-    });
-    modal.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") modal.hidden = true;
-    });
-  }
-}
-async function loadFrom(get) {
-  $id("loadErr").textContent = "";
-  const wasLanding = !$id("landing").hidden;
-  try {
-    const { text, replayId } = await get();
-    await S.ready;
-    E.parseReplayInput(text.trim().startsWith("{") ? JSON.parse(text).log || text : text);
-    showPage("viewer");
-    await loadText(text, { replayId });
-    history.pushState(null, "", "?r=" + encodeURIComponent(S.key));
-    renderChapterBar();
-    $id("loader").hidden = true;
-    $id("pasteBox").value = "";
-    $id("replayUrl").value = "";
-  } catch (e) {
-    if (wasLanding) showPage("landing");
-    $id("loadErr").textContent = e.message || String(e);
-  }
-}
-
-// source/app/chapters.js
-var ID = /^[a-z0-9]{1,16}$/;
-var newId = () => Date.now().toString(36).slice(-4) + Math.random().toString(36).slice(2, 8);
-function loadCollection(id) {
-  if (!ID.test(id || "")) return null;
-  try {
-    const raw = JSON.parse(stored("rbs:" + id, "null"));
-    return raw ? cleanCollection(raw) : null;
-  } catch {
-    return null;
-  }
-}
-var saveCollection = (id, st) => store("rbs:" + id, JSON.stringify(st));
-function allCollections() {
-  const out = [];
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const k = localStorage.key(i);
-      const st = k.startsWith("rbs:") && loadCollection(k.slice(4));
-      if (st) out.push({ id: k.slice(4), ...st });
-    }
-  } catch {
-  }
-  return out.sort((a, b) => (b.opened || 0) - (a.opened || 0));
-}
-function studyInAddress() {
-  const id = new URLSearchParams(location.search).get("c");
-  return ID.test(id || "") ? id : null;
-}
-var chapterUrl = (id, key) => `?c=${id}` + (key ? "&r=" + encodeURIComponent(key) : "");
-function visitChapter(id, key) {
-  closePops();
-  history.pushState(null, "", chapterUrl(id, key));
-  route();
-}
-function startOfStudy(id) {
-  const st = loadCollection(id);
-  if (!st?.chapters.length) throw new Error("Study not found.");
-  const key = st.last || st.chapters[0].key;
-  history.replaceState(null, "", chapterUrl(id, key));
-  return key;
-}
-function keptChapter(key) {
-  const id = studyInAddress();
-  for (const st of [id && loadCollection(id), ...allCollections()]) {
-    const ch = st?.chapters.find((c) => c.key === key && c.log);
-    if (ch) return { log: ch.log, teams: ch.teams || null };
-  }
-  return null;
-}
-var thisChapter = () => S.study?.meta?.replayId || !S.study?.meta?.log ? { key: S.key } : { key: S.key, log: S.study.meta.log, ...isFresh(S.rep) ? { teams: S.study.sets } : {} };
-function chapterTitle(ch) {
-  if (ch.title) return ch.title;
-  const saved = loadSaved(ch.key), meta = saved?.meta || {};
-  if (typeof saved?.name === "string" && saved.name.trim()) return saved.name.trim().slice(0, 80);
-  const players2 = (Array.isArray(meta.players) ? meta.players : []).filter((p) => typeof p === "string" && p).join(" vs. ");
-  return [typeof meta.format === "string" ? meta.format : "", players2].filter(Boolean).join(" \xB7 ") || ch.key;
-}
-var menuOpen = false;
-var editing = null;
-var removeArmed2 = -1;
-function renderChapterBar(key = S.key) {
-  const bar = $id("chapBar");
-  const id = studyInAddress(), st = id && loadCollection(id);
-  const i = st && key ? st.chapters.findIndex((ch) => ch.key === key) : -1;
-  if (i < 0) {
-    bar.hidden = true;
-    bar.innerHTML = "";
-    menuOpen = false;
-    return;
-  }
-  st.last = key;
-  st.opened = Date.now();
-  saveCollection(id, st);
-  const n = st.chapters.length;
-  bar.hidden = false;
-  bar.innerHTML = `<button type="button" class="button" id="chapPrev" title="Previous chapter" aria-label="Previous chapter" ${i ? "" : "disabled"}><i class="fa fa-chevron-left" aria-hidden="true"></i></button><div class="rb-popwrap rb-chapwrap"><button type="button" class="button rb-chapbtn" id="chapMenuBtn" aria-haspopup="true" aria-expanded="${menuOpen}"><i class="fa fa-book" aria-hidden="true"></i><strong>${esc(st.name)}</strong><span class="rb-chapno">Chapter ${i + 1} / ${n}</span><span class="rb-chaptitle">${esc(chapterTitle(st.chapters[i]))}</span><i class="fa fa-caret-down" aria-hidden="true"></i></button><div class="rb-pop" id="chapMenu" ${menuOpen ? "" : "hidden"}></div></div><button type="button" class="button" id="chapNext" title="Next chapter" aria-label="Next chapter" ${i < n - 1 ? "" : "disabled"}><i class="fa fa-chevron-right" aria-hidden="true"></i></button>`;
-  $id("chapPrev").onclick = () => visitChapter(id, st.chapters[i - 1].key);
-  $id("chapNext").onclick = () => visitChapter(id, st.chapters[i + 1].key);
-  $id("chapMenuBtn").onclick = (e) => {
-    e.stopPropagation();
-    const open = !menuOpen;
-    closePops();
-    menuOpen = open;
-    renderChapterBar();
-  };
-  if (menuOpen) renderChapterMenu(id, st, i);
-}
-function renderChapterMenu(id, st, i) {
-  const menu = $id("chapMenu"), n = st.chapters.length;
-  const tool = (attr, j, title, icon5, off = false) => `<button type="button" class="rb-linkbtn" ${attr}="${j}" title="${title}" aria-label="${title}" ${off ? "disabled" : ""}>${icon5}</button>`;
-  menu.innerHTML = `<div class="rb-pophead">` + (editing === "name" ? `<input class="textbox" id="studyRename" maxlength="80" value="${esc(st.name)}" aria-label="Study name">` : `<strong>${esc(st.name)}</strong>${tool("data-rename-study", 0, "Rename study", '<i class="fa fa-pencil" aria-hidden="true"></i>')}`) + `<button type="button" class="button" id="btnShareStudy">Share</button></div>` + st.chapters.map((ch, j) => `<div class="rb-chap ${j === i ? "cur" : ""}">` + (editing === j ? `<input class="textbox" id="chapRename" maxlength="80" value="${esc(ch.title || "")}" placeholder="${esc(chapterTitle({ key: ch.key }))}" aria-label="Chapter title">` : `<button type="button" class="rb-fitem" data-chapter="${j}"><span class="rb-chapn">${j + 1}</span>${esc(chapterTitle(ch))}</button>`) + `<span class="rb-chaptools">${tool("data-up", j, "Move up", '<i class="fa fa-caret-up" aria-hidden="true"></i>', !j)}` + tool("data-down", j, "Move down", '<i class="fa fa-caret-down" aria-hidden="true"></i>', j === n - 1) + tool("data-retitle", j, "Rename chapter", '<i class="fa fa-pencil" aria-hidden="true"></i>') + (n > 1 ? tool("data-remove", j, "Remove chapter", removeArmed2 === j ? "Remove?" : '<i class="fa fa-times" aria-hidden="true"></i>') : "") + `</span></div>`).join("");
-  const redo = () => renderChapterBar();
-  const change = (f) => {
-    f();
-    saveCollection(id, st);
-    redo();
-  };
-  menu.onclick = (e) => e.stopPropagation();
-  for (const b of menu.querySelectorAll("[data-chapter]")) b.onclick = () => visitChapter(id, st.chapters[+b.dataset.chapter].key);
-  for (const b of menu.querySelectorAll("[data-up], [data-down]")) b.onclick = () => change(() => {
-    const j = +(b.dataset.up ?? b.dataset.down), k = b.dataset.up !== void 0 ? j - 1 : j + 1;
-    [st.chapters[j], st.chapters[k]] = [st.chapters[k], st.chapters[j]];
-    removeArmed2 = -1;
-  });
-  for (const b of menu.querySelectorAll("[data-retitle]")) b.onclick = () => {
-    editing = +b.dataset.retitle;
-    removeArmed2 = -1;
-    redo();
-  };
-  for (const b of menu.querySelectorAll("[data-rename-study]")) b.onclick = () => {
-    editing = "name";
-    removeArmed2 = -1;
-    redo();
-  };
-  for (const b of menu.querySelectorAll("[data-remove]")) b.onclick = () => {
-    const j = +b.dataset.remove;
-    if (removeArmed2 !== j) {
-      removeArmed2 = j;
-      redo();
-      return;
-    }
-    removeArmed2 = -1;
-    const [gone] = st.chapters.splice(j, 1);
-    saveCollection(id, st);
-    if (gone.key === S.key) visitChapter(id, st.chapters[Math.min(j, st.chapters.length - 1)].key);
-    else redo();
-  };
-  const input = $id("studyRename") || $id("chapRename");
-  if (input) {
-    input.focus();
-    input.select();
-    let done = false;
-    const finish = (keep) => {
-      if (done) return;
-      done = true;
-      const v = input.value.trim().slice(0, 80);
-      if (keep && editing === "name") {
-        if (v) st.name = v;
-      } else if (keep) {
-        const ch = st.chapters[editing];
-        if (v) ch.title = v;
-        else delete ch.title;
-      }
-      editing = null;
-      if (keep) saveCollection(id, st);
-      redo();
-    };
-    input.onkeydown = (e) => {
-      if (e.key === "Enter") finish(true);
-      else if (e.key === "Escape") {
-        e.stopPropagation();
-        finish(false);
-      }
-    };
-    input.onblur = () => finish(true);
-  }
-  $id("btnShareStudy").onclick = () => shareStudy(st);
-}
-function renderAddMenu() {
-  const menu = $id("addMenu"), list = allCollections(), ok = CHAPTER_KEY.test(S.key || "");
-  menu.innerHTML = list.map((s) => {
-    const has = s.chapters.some((ch) => ch.key === S.key);
-    return `<button type="button" class="rb-fitem rb-additem" data-add="${s.id}" ${ok && (has || s.chapters.length < MAX_CHAPTERS) ? "" : "disabled"}><i class="fa fa-${has ? "check" : "plus"}" aria-hidden="true"></i><span class="rb-addname">${esc(s.name)}</span><small>${s.chapters.length}</small></button>`;
-  }).join("") + `<form class="rb-popnew" id="newStudyForm"><input class="textbox" id="newStudyName" maxlength="80" placeholder="New study" aria-label="New study name"><button type="submit" class="button" ${ok ? "" : "disabled"}>Create</button></form>`;
-  for (const b of menu.querySelectorAll("[data-add]")) b.onclick = () => {
-    const id = b.dataset.add, st = loadCollection(id);
-    if (!st) return;
-    if (!st.chapters.some((ch) => ch.key === S.key)) {
-      st.chapters.push(thisChapter());
-      saveCollection(id, st);
-    }
-    visitChapter(id, S.key);
-  };
-  $id("newStudyForm").onsubmit = (e) => {
-    e.preventDefault();
-    const id = newId(), name = $id("newStudyName").value.trim().slice(0, 80) || `Study ${list.length + 1}`;
-    saveCollection(id, { name, chapters: [thisChapter()], last: S.key, opened: Date.now() });
-    visitChapter(id, S.key);
-  };
-}
-function closePops() {
-  $id("addMenu").hidden = true;
-  $id("btnAddStudy").setAttribute("aria-expanded", "false");
-  if (menuOpen) {
-    menuOpen = false;
-    editing = null;
-    removeArmed2 = -1;
-    $id("chapMenu")?.setAttribute("hidden", "");
-    $id("chapMenuBtn")?.setAttribute("aria-expanded", "false");
-  }
-}
-function wireChapters() {
-  $id("btnAddStudy").onclick = (e) => {
-    e.stopPropagation();
-    const open = $id("addMenu").hidden;
-    closePops();
-    if (!open || !S.rep) return;
-    renderAddMenu();
-    $id("addMenu").hidden = false;
-    $id("btnAddStudy").setAttribute("aria-expanded", "true");
-    $id("newStudyName").focus();
-  };
-  $id("addMenu").onclick = (e) => e.stopPropagation();
-  document.addEventListener("click", (e) => {
-    if (!e.target.closest(".rb-popwrap")) closePops();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape") return;
-    const back = !$id("addMenu").hidden ? $id("btnAddStudy") : menuOpen ? $id("chapMenuBtn") : null;
-    closePops();
-    back?.focus();
-  });
-  const modal = $id("studySharer");
-  $id("btnCopyStudyLink").onclick = async () => {
-    try {
-      await navigator.clipboard.writeText($id("studyLink").value);
-      $id("studyCopyMsg").textContent = "Link copied";
-    } catch {
-      $id("studyLink").select();
-      $id("studyCopyMsg").textContent = "Press Ctrl+C to copy";
-    }
-  };
-  $id("btnCloseStudyShare").onclick = () => {
-    modal.hidden = true;
-  };
-  modal.addEventListener("click", (e) => {
-    if (e.target === modal) modal.hidden = true;
-  });
-  modal.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") modal.hidden = true;
-  });
-}
-var landingEdit = null;
-var landingRemove = null;
-function renderStudies() {
-  const list = allCollections(), box = $id("studies");
-  $id("studiesSec").hidden = !list.length;
-  box.innerHTML = list.map((s) => {
-    const n = s.chapters.length;
-    const details = `${n} chapter${n === 1 ? "" : "s"}${s.shared ? " \xB7 shared with you" : ""}${s.opened ? " \xB7 " + ago(s.opened) : ""}`;
-    if (landingEdit === s.id) return `<div class="blocklink"><span><small>${details}</small><br><input class="textbox" id="studyRenameHome" maxlength="80" value="${esc(s.name)}" aria-label="Study name"></span></div>`;
-    return `<a class="blocklink" href="${chapterUrl(s.id, s.last || s.chapters[0]?.key)}" data-study="${s.id}"><span><small>${details}</small><br><strong>${esc(s.name)}</strong></span><span class="rb-acts"><button type="button" class="rb-linkbtn" data-rename-home="${s.id}">Rename</button><button type="button" class="rb-linkbtn" data-remove-home="${s.id}">${landingRemove === s.id ? "Remove for good?" : "Remove"}</button></span></a>`;
-  }).join("");
-  for (const a of box.querySelectorAll("[data-study]")) a.onclick = (e) => {
-    if (e.target.closest("button") || e.ctrlKey || e.metaKey || e.shiftKey || e.button === 1) return;
-    e.preventDefault();
-    const st = loadCollection(a.dataset.study);
-    if (st?.chapters.length) visitChapter(a.dataset.study, st.last || st.chapters[0].key);
-  };
-  for (const b of box.querySelectorAll("[data-rename-home]")) b.onclick = (e) => {
-    e.preventDefault();
-    landingEdit = b.dataset.renameHome;
-    landingRemove = null;
-    renderStudies();
-  };
-  for (const b of box.querySelectorAll("[data-remove-home]")) b.onclick = (e) => {
-    e.preventDefault();
-    if (landingRemove === b.dataset.removeHome) {
-      unstore("rbs:" + b.dataset.removeHome);
-      landingRemove = null;
-    } else landingRemove = b.dataset.removeHome;
-    renderStudies();
-  };
-  const input = $id("studyRenameHome");
-  if (input) {
-    input.focus();
-    input.select();
-    let done = false;
-    const finish = (keep) => {
-      if (done) return;
-      done = true;
-      const st = loadCollection(landingEdit), v = input.value.trim().slice(0, 80);
-      if (keep && st && v) {
-        st.name = v;
-        saveCollection(landingEdit, st);
-      }
-      landingEdit = null;
-      renderStudies();
-    };
-    input.onkeydown = (e) => {
-      if (e.key === "Enter") finish(true);
-      else if (e.key === "Escape") finish(false);
-    };
-    input.onblur = () => finish(true);
-  }
-}
-async function pack(payload) {
-  const stream = new Blob([JSON.stringify(payload)]).stream().pipeThrough(new CompressionStream("deflate-raw"));
-  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-  let binary = "";
-  for (let i = 0; i < bytes.length; i += 32768) binary += String.fromCharCode(...bytes.subarray(i, i + 32768));
-  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
-}
-async function unpack(data) {
-  const bytes = Uint8Array.from(atob(data.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  const text = await new Response(stream).text();
-  if (text.length > 64e6) throw new Error("This study link is too large.");
-  return JSON.parse(text);
-}
-async function shareStudy(st) {
-  closePops();
-  const chapters = [], left = [];
-  for (const ch of st.chapters) {
-    const saved = loadSaved(ch.key), meta = saved?.meta || {};
-    const kept = typeof meta.log === "string" ? meta.log : ch.log || null;
-    let id = typeof meta.replayId === "string" ? meta.replayId : !kept && !ch.key.startsWith("log-") ? ch.key.split("~")[0] : null;
-    let log = id ? null : kept;
-    if (id && /pw$/.test(id)) {
-      try {
-        log = E.parseReplayInput(await fetchReplay(id)).lines.join("\n");
-      } catch {
-      }
-      id = null;
-    }
-    if (!id && !log) {
-      left.push(chapterTitle(ch));
-      continue;
-    }
-    const study = saved ? { ...saved, meta: void 0, opened: void 0 } : ch.teams ? { sets: ch.teams } : void 0;
-    chapters.push({ ...ch.title ? { title: ch.title } : {}, study, ...id ? { id } : { log } });
-  }
-  $id("studyLink").value = location.origin + location.pathname + "#c=" + await pack({ rbv: 1, name: st.name, chapters });
-  $id("studyCopyMsg").textContent = left.length ? "Not included: " + left.join(", ") : "";
-  $id("studySharer").hidden = false;
-  $id("btnCopyStudyLink").focus();
-}
-async function openSharedStudy() {
-  const m = /^#c=([\w-]+)$/.exec(location.hash);
-  if (!m) throw new Error("Not a study link.");
-  const id = "s" + hash(m[1]);
-  if (!loadCollection(id)) {
-    const link = cleanStudyLink(await unpack(m[1]));
-    const texts = /* @__PURE__ */ new Map(), ids = [...new Set(link.chapters.map((ch) => ch.id).filter(Boolean))];
-    await Promise.all(Array.from({ length: 6 }, async () => {
-      while (ids.length) {
-        const rid = ids.shift();
-        try {
-          texts.set(rid, await fetchReplay(rid));
-        } catch {
-        }
-      }
-    }));
-    const chapters = [];
-    for (const ch of link.chapters) {
-      const text = ch.id ? texts.get(ch.id) : ch.log;
-      let rep;
-      try {
-        rep = E.parseReplayInput(text);
-      } catch {
-        continue;
-      }
-      const key = sharedKey(replayKey(rep), ch.study);
-      if (!CHAPTER_KEY.test(key) || chapters.some((c) => c.key === key)) continue;
-      const players2 = [1, 2].map((p) => (rep.lines.find((l) => l.startsWith(`|player|p${p}|`)) || "").split("|")[3] || "");
-      store("rbv:" + key, JSON.stringify({
-        ...cleanChapterStudy(ch.study),
-        meta: { format: rep.tier || rep.formatid, players: players2, ...ch.id ? { replayId: ch.id } : { log: rep.lines.join("\n") }, shared: true }
-      }));
-      const kept = cleanChapterStudy(ch.study);
-      chapters.push({ key, ...ch.title ? { title: ch.title } : {}, ...ch.id ? {} : { log: rep.lines.join("\n"), ...isFresh(rep) ? { teams: kept.sets } : {} } });
-    }
-    if (!chapters.length) throw new Error("Could not open the study (its replays may be private or deleted).");
-    saveCollection(id, { name: link.name, chapters, last: chapters[0].key, opened: Date.now(), shared: true });
-  }
-  return startOfStudy(id);
-}
-
 // source/app/viewer.js
 var FADE = { hyperfast: 40, fast: 50, normal: 300, slow: 500, reallyslow: 1e3 };
 var DELAY = { hyperfast: 1, fast: 1, normal: 1, slow: 1e3, reallyslow: 3e3 };
 var isPlaying = () => !!(S.psb && !S.psb.paused && !S.psb.atQueueEnd);
+function setViewpoint(wantSwitched) {
+  if (S.psb && !!S.psb.viewpointSwitched !== !!wantSwitched) S.psb.switchViewpoint();
+}
 function attachToEmbed() {
   fixEffectUrls();
   Replays.rewind = () => step("prev");
@@ -2776,7 +4216,10 @@ function showPosition(animate) {
       }
       const t = replayTurn(S.cur);
       if (t === 0) S.psb.reset();
-      else S.psb.seekTurn(t > S.rep.lastTurn ? Infinity : t);
+      else {
+        S.psb.seekTurn(t > S.rep.lastTurn ? Infinity : t);
+        S.psb.pause();
+      }
     } else {
       const path = pathTo(S.cur);
       const from = replayTurn(S.study.nodes[path[0]].parent);
@@ -2867,6 +4310,7 @@ S.ready.catch((e) => {
 wireDialogs();
 wireLanding();
 wireChapters();
+wirePuzzles();
 $id("home").onclick = (e) => {
   e.preventDefault();
   history.pushState(null, "", location.pathname);

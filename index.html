@@ -3,7 +3,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Replay Study</title>
 <link rel="icon" href="https://play.pokemonshowdown.com/favicon.ico" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' play.pokemonshowdown.com 'sha256-rp3OvDwRgzgYAvfcIfLdoOVzXoJt45hKF9s2J/xT6UA='; style-src 'self' 'unsafe-inline' play.pokemonshowdown.com; img-src 'self' data: play.pokemonshowdown.com pokemonshowdown.com; font-src 'self' play.pokemonshowdown.com; media-src 'self' play.pokemonshowdown.com; connect-src 'self' replay.pokemonshowdown.com pokepast.es; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' play.pokemonshowdown.com 'sha256-EwZmNIxlIGNlprJqjtSbMniVqHC1bP+7GX/pWIOBxrg='; style-src 'self' 'unsafe-inline' play.pokemonshowdown.com; img-src 'self' data: play.pokemonshowdown.com pokemonshowdown.com; font-src 'self' play.pokemonshowdown.com; media-src 'self' play.pokemonshowdown.com; connect-src 'self' replay.pokemonshowdown.com pokepast.es; object-src 'none'; base-uri 'none'; form-action 'self'; frame-src 'none'" />
 <link rel="stylesheet" href="style.css" />
 
 <div id="gate" hidden>
@@ -15,9 +15,10 @@
 
 <header class="rb-head">
   <a href="./" id="home">Replay Study</a>
-  <span id="viewerBtns" hidden><button class="button" type="button" id="btnLoad">Load replay</button> <button class="button" type="button" id="btnShare">Share</button>
-    <div class="rb-popwrap"><button class="button" type="button" id="btnAddStudy" aria-haspopup="true" aria-expanded="false" title="Add to study" aria-label="Add to study"><i class="fa fa-book" aria-hidden="true"></i><span class="rb-wide"> Add to study</span></button><div class="rb-pop" id="addMenu" hidden></div></div></span>
+  <span class="rb-headacts"><button class="button" type="button" id="btnPuzzles">Puzzles</button><span id="viewerBtns" hidden><button class="button" type="button" id="btnLoad">Load replay</button> <button class="button" type="button" id="btnShare">Share</button>
+    <div class="rb-popwrap"><button class="button" type="button" id="btnAddStudy" aria-haspopup="true" aria-expanded="false" title="Add to study" aria-label="Add to study"><i class="fa fa-book" aria-hidden="true"></i><span class="rb-wide"> Add to study</span></button><div class="rb-pop" id="addMenu" hidden></div></div></span></span>
 </header>
+<input type="file" id="pzFileIn" accept=".json,application/json" hidden>
 
 <main class="rb-landing" id="landing" hidden>
   <section class="rb-sheet">
@@ -28,6 +29,10 @@
       <button class="rb-blue" type="button" id="btnPasteLog">Paste a log</button>
     </form>
     <p class="rb-err" id="openErr"></p>
+  </section>
+  <section class="rb-sheet" id="puzzlesSec">
+    <h2>Endgame puzzles</h2>
+    <div id="puzzlesLanding"></div>
   </section>
   <section class="rb-sheet">
     <h2>New battle</h2>
@@ -66,12 +71,14 @@
 
 <div id="viewer" class="rb-sheet" hidden>
 <div class="rb-chapbar" id="chapBar" hidden></div>
+<div class="rb-chapbar rb-pzbar" id="puzzleBar" hidden></div>
 <!-- Showdown's replay viewer (built by js/replay-embed.js from the log below), with the turn bar and dice under its controls -->
 <div class="wrapper replay-wrapper">
 <input type="hidden" name="replayid" value="oumonotype-82345404" />
 <div class="battle"></div><div class="battle-log"></div><div class="replay-controls"></div><div class="replay-controls-2"></div>
 <div class="rb-under">
   <section class="rb-section" id="pickSec" hidden></section>
+  <section class="rb-section rb-pzsec" id="puzzleSec" hidden></section>
   <section class="rb-section" id="diceSec" hidden></section>
   <section class="rb-section" id="noteSec" hidden></section>
 </div>
@@ -290,7 +297,7 @@
 <script>
 // Password gate: keeps casual visitors out (a static site cannot do real access control).
 (function () {
-  var H = '5abef6a055ddc385f35f1b3532c64b2a15c8ecb92237c3967c35b35a5a4dea0b';
+  var H = '';
   if (!H) return;
   var ok = false; try { ok = localStorage.getItem('rb-gate') === H; } catch (e) {}
   if (ok) return;
