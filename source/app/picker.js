@@ -125,6 +125,11 @@ export function renderPicker(pos) {
       (doubles ? [0, 1] : [0]).map(place => `<button type="button" class="rb-slot quiet" ${playing ? `data-slot="${si}" data-place="${place}"` : 'disabled'}>&hellip;</button>`).join('') + `</div>`);
   } else {
     const need = [0, 1].map(si => requestOf(pos, si));
+    if (guard.active && !S.menu && !isPlaying()) {
+      const myReq = need[S.puzzle.mySide];
+      const myPlaces = myReq ? placesOf(pos, S.puzzle.mySide, myReq) : [];
+      if (myPlaces.length) S.menu = keyOf(S.puzzle.mySide, myPlaces[0]);
+    }
     const turn = barTurn(pos);
     playable = !!turn;
     const sides = guard.hideOppPicker ? [S.puzzle.mySide] : [0, 1];
@@ -229,7 +234,7 @@ function wireMenu(pos) {
   if (!menu) return;
   const {si, place} = menuSlot(), key = S.menu;
   menu.onclick = e => e.stopPropagation();
-  const done = () => { closeMenu(); renderPicker(pos); renderDice(pos); };
+  const done = () => { if (!puzzleGuard().active) closeMenu(); renderPicker(pos); renderDice(pos); };
   $id('btnCloseMenu').onclick = () => { closeMenu(); renderPicker(pos); };
   for (const b of menu.querySelectorAll('[data-pick]')) b.onclick = () => {
     const pick = b.dataset.pick, [kind, n] = pick.split(' ');

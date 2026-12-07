@@ -3371,6 +3371,11 @@ function renderPicker(pos) {
     groups2 = why ? [`<span class="rb-dim">${why}</span>`] : sides.map((si) => `<div class="rb-slotwrap"><span class="rb-who">${esc(playerName(si))}</span>` + (doubles ? [0, 1] : [0]).map((place) => `<button type="button" class="rb-slot quiet" ${playing ? `data-slot="${si}" data-place="${place}"` : "disabled"}>&hellip;</button>`).join("") + `</div>`);
   } else {
     const need = [0, 1].map((si) => requestOf(pos, si));
+    if (guard.active && !S.menu && !isPlaying()) {
+      const myReq = need[S.puzzle.mySide];
+      const myPlaces = myReq ? placesOf(pos, S.puzzle.mySide, myReq) : [];
+      if (myPlaces.length) S.menu = keyOf(S.puzzle.mySide, myPlaces[0]);
+    }
     const turn = barTurn(pos);
     playable = !!turn;
     const sides = guard.hideOppPicker ? [S.puzzle.mySide] : [0, 1];
@@ -3470,7 +3475,7 @@ function wireMenu(pos) {
   const { si, place } = menuSlot(), key = S.menu;
   menu.onclick = (e) => e.stopPropagation();
   const done = () => {
-    closeMenu();
+    if (!puzzleGuard().active) closeMenu();
     renderPicker(pos);
     renderDice(pos);
   };
@@ -4186,19 +4191,19 @@ const otsMoveType = (moveName) => {
 function renderOtsMon(mon, { fainted = false, active = false } = {}) {
   const sp = mon.species || mon.name || "?";
   const itemHtml = mon.item ? `<span class="rb-ots-carditem">@ ${esc(mon.item)}</span>` : `<span class="rb-ots-carditem none">No item</span>`;
+  const teraHtml = mon.teraType ? `<span class="rb-type t-${esc(mon.teraType)}">${esc(mon.teraType)}</span>` : "";
   const stateBadge = active ? `<span class="rb-ots-state active">Active</span>` : fainted ? `<span class="rb-ots-state fnt">FNT</span>` : "";
-  const abilHtml = mon.ability ? `<span class="rb-ots-meta-ab"><em>Ability:</em> ${esc(mon.ability)}</span>` : "";
-  const teraHtml = mon.teraType ? `<span class="rb-type t-${esc(mon.teraType)}">Tera ${esc(mon.teraType)}</span>` : "";
   const evStr = formatEvs(mon.evs);
-  const spreadParts = [];
-  if (evStr) spreadParts.push(esc(evStr));
-  if (mon.nature) spreadParts.push(`<strong>${esc(mon.nature)}</strong>`);
-  const spread = spreadParts.length ? `<div class="rb-ots-spread">${spreadParts.join(" &middot; ")}</div>` : "";
+  const infoParts = [];
+  if (mon.ability) infoParts.push(`<span class="rb-ots-ab">${esc(mon.ability)}</span>`);
+  if (evStr) infoParts.push(`<span class="rb-ots-ev">${esc(evStr)}</span>`);
+  if (mon.nature) infoParts.push(`<strong>${esc(mon.nature)}</strong>`);
+  const info = infoParts.length ? `<div class="rb-ots-info">${infoParts.join(" &middot; ")}</div>` : "";
   const moves = Array.isArray(mon.moves) && mon.moves.length ? `<div class="rb-ots-moves">${mon.moves.filter(Boolean).map((m) => {
     const t = otsMoveType(m);
     return `<span class="rb-ots-mv t-${esc(t)}">${esc(m)}</span>`;
   }).join("")}</div>` : "";
-  return `<div class="rb-ots-cardmon${active ? " active" : ""}${fainted ? " fainted" : ""}"><div class="rb-ots-cardhdr"><span class="rb-picon rb-ots-picon" style="${otsIcon(sp)}"></span><div class="rb-ots-title"><strong>${esc(sp)}</strong> ${itemHtml}</div>${stateBadge}</div><div class="rb-ots-meta">${abilHtml}${teraHtml}</div>${spread}${moves}</div>`;
+  return `<div class="rb-ots-cardmon${active ? " active" : ""}${fainted ? " fainted" : ""}"><div class="rb-ots-cardhdr"><span class="rb-picon rb-ots-picon" style="${otsIcon(sp)}"></span><div class="rb-ots-title"><strong>${esc(sp)}</strong> ${itemHtml}</div><span class="rb-ots-badges">${teraHtml}${stateBadge}</span></div>${info}${moves}</div>`;
 }
 function renderOtsDock(pos) {
   const dock = $id("otsDock");
@@ -4252,10 +4257,16 @@ function renderOtsDock(pos) {
       const fainted = faintedNames.has(mon.species) || faintedNames.has(mon.name);
       return { mon, idx, active, fainted, rank: active ? 0 : fainted ? 2 : 1 };
     }).sort((a, b) => a.rank - b.rank || a.idx - b.idx);
-    const cards = ordered.map(({ mon, active, fainted }) => renderOtsMon(mon, { active, fainted })).join("");
+    const alive = ordered.filter((x) => !x.fainted);
+    const dead = ordered.filter((x) => x.fainted);
+    const aliveCards = alive.map(({ mon, active }) => renderOtsMon(mon, { active, fainted: false })).join("");
+    const deadNames = dead.map(({ mon }) => esc(mon.species || mon.name || "?")).join(", ");
+    const deadBlock = dead.length ? `<details class="rb-ots-fntgrp"><summary>Fainted (${dead.length}): <span>${deadNames}</span></summary><div class="rb-ots-fntlist">${dead.map(({ mon }) => renderOtsMon(mon, { active: false, fainted: true })).join("")}</div></details>` : "";
     const wantOpen = openMap.has(String(si)) ? openMap.get(String(si)) : isDesktop;
     const isOpen = wantOpen ? " open" : "";
-    return `<details class="rb-ots-sheet" data-ots-si="${si}"${isOpen}><summary>${esc(label)} &mdash; Team Sheet</summary><div class="rb-ots-card">${cards}</div></details>`;
+    const sideRole = ps ? si === ps.mySide ? "you" : "foe" : si === 0 ? "you" : "foe";
+    const countTag = `<span class="rb-ots-cnt">${alive.length}/${ordered.length} alive</span>`;
+    return `<details class="rb-ots-sheet ${sideRole}" data-ots-si="${si}"${isOpen}><summary><span class="rb-ots-dot"></span>${esc(label)}${countTag}</summary><div class="rb-ots-card">${aliveCards}${deadBlock}</div></details>`;
   }).join("");
   dock.dataset.count = String(visibleSides.length);
   dock.innerHTML = html;
