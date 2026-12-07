@@ -115,9 +115,13 @@ export function renderOtsDock(pos) {
   const key = `${S.key || ''}:${ctsHidden ? 'cts' : 'ots'}`;
   const isDesktop = typeof window !== 'undefined' && window.innerWidth > 1000;
   const openMap = new Map();
+  const fntOpen = new Set();
   if (dock.dataset.key === key) {
     dock.querySelectorAll('details[data-ots-si]').forEach(el => {
       openMap.set(el.dataset.otsSi, !!el.open);
+    });
+    dock.querySelectorAll('details[data-ots-fnt]').forEach(el => {
+      if (el.open) fntOpen.add(el.dataset.otsFnt);
     });
   }
   dock.dataset.key = key;
@@ -149,8 +153,9 @@ export function renderOtsDock(pos) {
     const dead = ordered.filter(x => x.fainted);
     const aliveCards = alive.map(({mon, active}) => renderOtsMon(mon, {active, fainted: false})).join('');
     const deadNames = dead.map(({mon}) => esc(mon.species || mon.name || '?')).join(', ');
+    const deadOpen = fntOpen.has(String(si)) ? ' open' : '';
     const deadBlock = dead.length
-      ? `<details class="rb-ots-fntgrp"><summary>Fainted (${dead.length}): <span>${deadNames}</span></summary>` +
+      ? `<details class="rb-ots-fntgrp" data-ots-fnt="${si}"${deadOpen}><summary>Fainted (${dead.length}): <span>${deadNames}</span></summary>` +
         `<div class="rb-ots-fntlist">${dead.map(({mon}) => renderOtsMon(mon, {active: false, fainted: true})).join('')}</div></details>`
       : '';
     const wantOpen = openMap.has(String(si)) ? openMap.get(String(si)) : isDesktop;

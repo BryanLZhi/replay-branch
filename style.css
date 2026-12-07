@@ -197,9 +197,9 @@ body.dark .rb-formatmenu { background: #2a2f36; border-color: #555; }
 @media (max-width: 580px) { .rb-moves { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .rb-mvwrap { position: relative; min-width: 0; display: flex; }
 .rb-mv, body.dark .rb-mv {
-  flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; gap: 2px;
-  min-height: 44px; min-width: 0; padding: 5px 5px 3px; border-radius: 5px; cursor: pointer; outline: none;
-  font: 10pt/110% Verdana, sans-serif; text-align: center; text-decoration: none;
+  flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: stretch; gap: 0;
+  height: 40px; min-height: 40px; min-width: 0; padding: 4px 5px 2px; border-radius: 5px; cursor: pointer; outline: none; box-sizing: border-box;
+  font: 10pt/100% Verdana, sans-serif; text-align: center; text-decoration: none;
   color: #000000;
   text-shadow: 0 1px 0 rgba(255, 255, 255, .4);
   border: 1px solid hsl(var(--h, 0), var(--s, 0%), 70%);
@@ -218,10 +218,9 @@ body.dark .rb-formatmenu { background: #2a2f36; border-color: #555; }
   background: linear-gradient(90deg, hsl(330, 65%, 65%), hsl(126, 71%, 73%), hsl(231, 100%, 77%));
   border-color: hsl(231, 60%, 58%);
 }
-.rb-mv b { display: block; font-size: 9.5pt; font-weight: normal; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rb-mv .rb-dmgrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 5px; line-height: 1.1; }
-.rb-mv .rb-dmg, body.dark .rb-mv .rb-dmg { font-size: 7.5pt; font-weight: bold; font-variant-numeric: tabular-nums; color: hsl(var(--h, 0), var(--s, 0%), 28%); }
-.rb-mv small.rb-mvmeta { font-size: 8pt; line-height: 1.1; display: flex; justify-content: space-between; align-items: baseline; gap: 4px; white-space: nowrap; color: hsl(var(--h, 0), var(--s, 0%), 41%); }
+.rb-mv b { display: block; font-size: 9.5pt; font-weight: normal; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rb-mv small.rb-mvmeta { font-size: 7.5pt; line-height: 1.1; display: flex; justify-content: space-between; align-items: baseline; gap: 3px; white-space: nowrap; color: hsl(var(--h, 0), var(--s, 0%), 41%); }
+.rb-mv .rb-dmg, body.dark .rb-mv .rb-dmg { flex: 1; text-align: center; font-size: 6.8pt; font-weight: bold; font-variant-numeric: tabular-nums; color: hsl(var(--h, 0), var(--s, 0%), 28%); overflow: hidden; text-overflow: ellipsis; }
 .rb-mv .rb-mvtype, body.dark .rb-mv .rb-mvtype { color: hsl(var(--h, 0), var(--s, 0%), 41%); font-weight: normal; }
 .rb-mv .rb-mvpp, body.dark .rb-mv .rb-mvpp { font-variant-numeric: tabular-nums; color: hsl(var(--h, 0), var(--s, 0%), 41%); }
 .rb-mv:disabled, body.dark .rb-mv:disabled {

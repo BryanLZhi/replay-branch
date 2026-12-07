@@ -3561,7 +3561,7 @@ function moveButtons(pos, si, place, req, active, s, taken) {
     const disabled = m.disabled || m.pp === 0 || mode === "zmove" && !as;
     const ranges = calcs.map((c, j) => c[i] && { ...c[i], foe: doublesBattle(pos) ? pos.battle.sides[1 - si].active[foes[j]] : null }).filter(Boolean);
     const desc = ranges.map((c) => c.desc).filter(Boolean).join("\n");
-    return `<div class="rb-mvwrap"><button type="button" class="rb-mv has-tooltip t-${esc(type)} ${was} ${pickedHere(s, pick)} ${guessed ? "guess" : ""}" data-pick="${pick}" data-tooltip="move|${i}|${mode}" ${note ? `data-note="${note}"` : ""} ${desc ? `data-calc="${esc(desc)}"` : ""} ${disabled ? "disabled" : ""}><b>${esc(name)}</b>${ranges.length ? `<span class="rb-dmgrow">${ranges.map((c) => `<span class="rb-dmg">${c.foe ? `<span class="rb-picon mini" style="${icon3(c.foe.species.name)}"></span>` : ""}${esc(c.range)}</span>`).join("")}</span>` : ""}<small class="rb-mvmeta"><span class="rb-mvtype">${esc(type)}</span><span class="rb-mvpp">${m.maxpp ? `${m.pp}/${m.maxpp}` : ""}</span></small></button>` + (guessed ? `<button type="button" class="rb-edit" data-edit="${esc(m.move)}" title="Change this guessed move" aria-label="Change ${esc(m.move)}"><i class="fa fa-pencil" aria-hidden="true"></i></button>` : "") + `</div>`;
+    return `<div class="rb-mvwrap"><button type="button" class="rb-mv has-tooltip t-${esc(type)} ${was} ${pickedHere(s, pick)} ${guessed ? "guess" : ""}" data-pick="${pick}" data-tooltip="move|${i}|${mode}" ${note ? `data-note="${note}"` : ""} ${desc ? `data-calc="${esc(desc)}"` : ""} ${disabled ? "disabled" : ""}><b>${esc(name)}</b><small class="rb-mvmeta"><span class="rb-mvtype">${esc(type)}</span>${ranges.map((c) => `<span class="rb-dmg">${c.foe ? `<span class="rb-picon mini" style="${icon3(c.foe.species.name)}"></span>` : ""}${esc(c.range)}</span>`).join("")}<span class="rb-mvpp">${m.maxpp ? `${m.pp}/${m.maxpp}` : ""}</span></small></button>` + (guessed ? `<button type="button" class="rb-edit" data-edit="${esc(m.move)}" title="Change this guessed move" aria-label="Change ${esc(m.move)}"><i class="fa fa-pencil" aria-hidden="true"></i></button>` : "") + `</div>`;
   });
   const othersUse = placesOf(pos, si, req).filter((p) => p !== place).map((p) => family2(S.gimmick[keyOf(si, p)] ?? slot(pos, si, p, req).gimmick)).filter(Boolean);
   const boxes = gimmicks(act, othersUse).map(([value, label2]) => `<label><input type="checkbox" data-gimmick="${value}" ${s.gimmick === value ? "checked" : ""}> ${label2}</label>` + (value === "terastallize" ? " " + typeTag2(act.canTerastallize) : "")).join(" ");
@@ -4130,6 +4130,7 @@ function onKey(e) {
   }
 }
 function onOutsideClick(e) {
+  if (S.puzzle) return;
   if (!e.target.closest("#pickSec") && closeMenu()) renderNow();
 }
 
@@ -4228,9 +4229,13 @@ function renderOtsDock(pos) {
   const key = `${S.key || ""}:${ctsHidden ? "cts" : "ots"}`;
   const isDesktop = typeof window !== "undefined" && window.innerWidth > 1e3;
   const openMap = /* @__PURE__ */ new Map();
+  const fntOpen = /* @__PURE__ */ new Set();
   if (dock.dataset.key === key) {
     dock.querySelectorAll("details[data-ots-si]").forEach((el) => {
       openMap.set(el.dataset.otsSi, !!el.open);
+    });
+    dock.querySelectorAll("details[data-ots-fnt]").forEach((el) => {
+      if (el.open) fntOpen.add(el.dataset.otsFnt);
     });
   }
   dock.dataset.key = key;
@@ -4261,7 +4266,8 @@ function renderOtsDock(pos) {
     const dead = ordered.filter((x) => x.fainted);
     const aliveCards = alive.map(({ mon, active }) => renderOtsMon(mon, { active, fainted: false })).join("");
     const deadNames = dead.map(({ mon }) => esc(mon.species || mon.name || "?")).join(", ");
-    const deadBlock = dead.length ? `<details class="rb-ots-fntgrp"><summary>Fainted (${dead.length}): <span>${deadNames}</span></summary><div class="rb-ots-fntlist">${dead.map(({ mon }) => renderOtsMon(mon, { active: false, fainted: true })).join("")}</div></details>` : "";
+    const deadOpen = fntOpen.has(String(si)) ? " open" : "";
+    const deadBlock = dead.length ? `<details class="rb-ots-fntgrp" data-ots-fnt="${si}"${deadOpen}><summary>Fainted (${dead.length}): <span>${deadNames}</span></summary><div class="rb-ots-fntlist">${dead.map(({ mon }) => renderOtsMon(mon, { active: false, fainted: true })).join("")}</div></details>` : "";
     const wantOpen = openMap.has(String(si)) ? openMap.get(String(si)) : isDesktop;
     const isOpen = wantOpen ? " open" : "";
     const sideRole = ps ? si === ps.mySide ? "you" : "foe" : si === 0 ? "you" : "foe";

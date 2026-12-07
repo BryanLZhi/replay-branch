@@ -83,7 +83,8 @@ export function onKey(e) {
     if (box) box.click();
   }
 }
-// A click anywhere else closes the move menu.
+// A click anywhere else closes the move menu (in puzzle mode the menu stays inline).
 export function onOutsideClick(e) {
+  if (S.puzzle) return;
   if (!e.target.closest('#pickSec') && closeMenu()) renderNow();
 }
