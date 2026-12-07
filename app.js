@@ -3407,9 +3407,9 @@ function restoreFocus(el, keep) {
   const fromKb = lastOpenByKeyboard;
   lastOpenByKeyboard = false;
   if (keep === null) return;
-  const menu = el.querySelector(".rb-menu"), same2 = keep && el.querySelector(keep);
+  const menu = el.querySelector(".rb-menu"), same2 = keep ? el.querySelector(keep) : null;
   const to = menu ? same2 && menu.contains(same2) ? same2 : fromKb ? menu.querySelector("[data-pick]:not(:disabled), [data-target]:not(:disabled)") : same2 : same2 && !same2.closest(".rb-menu") ? same2 : null;
-  to?.focus();
+  if (to && typeof to.focus === "function") to.focus();
   if (typeof BattleTooltips !== "undefined") BattleTooltips.hideTooltip();
 }
 function openMenu(pos, si, place, byKeyboard = false) {
