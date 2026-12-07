@@ -234,8 +234,6 @@ export async function openPuzzle(pz) {
     spoilersMerged: false,
     err: '',
   };
-  showPage('viewer');
-  updateHeaderButtons();
   // Hide foe sets while unsolved in CTS mode (prevents load.js Smogon auto-fill + calc leaks).
   const known = pz.hideFoeSets
     ? [pz.mySide === 0 ? pz.sets[0] : null, pz.mySide === 1 ? pz.sets[1] : null]
@@ -248,6 +246,8 @@ export async function openPuzzle(pz) {
     startTurn: pz.puzzleTurn,
     key: 'pz-' + pz.id,
   });
+  showPage('viewer');
+  updateHeaderButtons();
   // Switch viewpoint so "You" is always at the bottom when playing side p2.
   setViewpoint(pz.side === 'p2');
   window.dispatchEvent(new Event('resize'));

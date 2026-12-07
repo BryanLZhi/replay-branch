@@ -1978,8 +1978,6 @@ async function openPuzzle(pz) {
     spoilersMerged: false,
     err: ""
   };
-  showPage("viewer");
-  updateHeaderButtons();
   const known = pz.hideFoeSets ? [pz.mySide === 0 ? pz.sets[0] : null, pz.mySide === 1 ? pz.sets[1] : null] : pz.sets;
   await loadText(JSON.stringify(pz.replay), {
     ephemeral: true,
@@ -1989,6 +1987,8 @@ async function openPuzzle(pz) {
     startTurn: pz.puzzleTurn,
     key: "pz-" + pz.id
   });
+  showPage("viewer");
+  updateHeaderButtons();
   setViewpoint(pz.side === "p2");
   window.dispatchEvent(new Event("resize"));
   renderChapterBar(null);
