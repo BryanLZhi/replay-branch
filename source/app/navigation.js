@@ -69,10 +69,12 @@ export function onKey(e) {
   if (dir) { e.preventDefault(); step(dir); return; }
   const menu = $id('pickSec').querySelector('.rb-menu');
   if (e.key === 'Escape' && closeMenu()) { renderNow(); return; }
-  if (e.key === 'Enter' && !menu && !e.target.closest('button, a')) {
+  if (e.key === 'Enter') {
     const play = $id('btnPlayTurn');
-    if (play && !play.disabled) { e.preventDefault(); play.click(); }
-    return;
+    const inPickerPick = !!e.target.closest('#pickSec .rb-menu [data-pick].chosen');
+    if (play && !play.disabled && ((!menu && !e.target.closest('button, a')) || (S.puzzle && !S.puzzle.solved && (!e.target.closest('button, a') || inPickerPick)))) {
+      e.preventDefault(); play.click(); return;
+    }
   }
   if (!menu) return;
   if (/^[1-9]$/.test(e.key)) {

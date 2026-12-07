@@ -54,8 +54,10 @@ export function exitPuzzle() {
 function updateHeaderButtons() {
   const inPuzzle = !!S.puzzle;
   document.body?.classList?.toggle('rb-in-puzzle', inPuzzle);
+  const load = $id('btnLoad');
   const share = $id('btnShare');
   const add = $id('btnAddStudy');
+  if (load) load.hidden = inPuzzle;
   if (share) share.hidden = inPuzzle;
   if (add) add.hidden = inPuzzle;
   const title = $id('rbTitle');
@@ -708,10 +710,12 @@ export function renderPuzzleBar() {
   const idx = list.findIndex(x => x.id === pz.id);
   const prev = idx > 0 ? list[idx - 1] : null;
   const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
-  const tabs = PUZZLE_MODES.map(m => {
-    const n = puzzlesInMode(m.id).length;
-    return `<button type="button" class="button ${pz.mode === m.id ? 'cur' : ''}" data-bar-mode="${m.id}" ${n ? '' : 'disabled'}>${esc(m.short)} (${n})</button>`;
-  }).join('');
+  const nonEmptyModes = PUZZLE_MODES.map(m => ({m, n: puzzlesInMode(m.id).length})).filter(x => x.n > 0);
+  const tabsHTML = nonEmptyModes.length > 1
+    ? `<span class="rb-pz-bartabs">${nonEmptyModes.map(({m, n}) =>
+        `<button type="button" class="button ${pz.mode === m.id ? 'cur' : ''}" data-bar-mode="${m.id}">${esc(m.short)} (${n})</button>`
+      ).join('')}</span>`
+    : '';
   const badges = puzzleMetaBadgesHTML(pz);
 
   bar.hidden = false;
@@ -720,8 +724,7 @@ export function renderPuzzleBar() {
     `<span class="rb-pz-pos"><strong>${esc(modeMeta(pz.mode).short)}</strong> ${idx >= 0 ? `${idx + 1} / ${list.length}` : ''}</span>` +
     badges +
     `<button type="button" class="button" id="pzNext" ${next ? '' : 'disabled'} title="Next puzzle">&rsaquo;</button>` +
-    `<span class="rb-pz-bartabs">${tabs}</span>` +
-    `<label class="button rb-pz-upload" for="pzFileIn" title="Load another puzzle pack JSON">Load JSON</label>` +
+    tabsHTML +
     `<button type="button" class="button" id="pzBack">All puzzles</button>`;
 
   if (prev) $id('pzPrev').onclick = () => openPuzzle(prev);

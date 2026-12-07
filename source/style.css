@@ -515,6 +515,8 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 .rb-pzbar { flex-wrap: wrap; }
 .rb-pzbar .rb-pz-pos { font-size: 9pt; white-space: nowrap; }
 .rb-pzbar .rb-pz-bartabs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.rb-pzbar #pzBack { margin-left: auto; }
+.rb-pzbar .rb-pz-bartabs + #pzBack { margin-left: 0; }
 .rb-pzbar .button.cur { font-weight: bold; background: var(--rb-cur); }
 .rb-pz-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 6px; }
 .rb-pz-head h2 { margin: 0; font-size: 10pt; }
@@ -630,7 +632,68 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 }
 body.rb-in-puzzle #rbTitle,
 body.rb-in-puzzle #studySec,
+body.rb-in-puzzle #btnLoad,
+body.rb-in-puzzle #viewerBtns,
 body.rb-in-puzzle #btnEdit,
-body.rb-in-puzzle #btnCloseMenu { display: none !important; }
-body.rb-in-puzzle .rb-menu { position: static; margin-top: 8px; padding: 8px 0 2px; border: 0; border-top: 1px solid var(--rb-line); border-radius: 0; box-shadow: none; background: transparent; }
-body.rb-in-puzzle .rb-menu h3 { margin: 0 0 6px; font-size: 9pt; color: var(--rb-muted); font-weight: 600; }
+body.rb-in-puzzle #btnCloseMenu,
+body.rb-in-puzzle .replay-controls,
+body.rb-in-puzzle .replay-controls-2 { display: none !important; }
+body.rb-in-puzzle #viewer { margin-top: 6px; padding-top: 8px; }
+@media (min-width: 1001px) {
+  body.rb-in-puzzle .rb-pzbar { margin: 0 auto 6px; }
+  body.rb-in-puzzle .replay-wrapper { padding-top: 374px !important; }
+  body.rb-in-puzzle .rb-ots-dock { margin-top: 0; }
+  body.rb-in-puzzle .rb-under #pickSec { margin-top: 0; }
+}
+@media (max-width: 1000px) {
+  body.rb-in-puzzle div.wrapper.replay-wrapper { padding-top: 0 !important; }
+  body.rb-in-puzzle .rb-under #pickSec { margin-top: 6px; }
+}
+body.rb-in-puzzle .rb-under #pickSec { padding: 8px 10px; }
+body.rb-in-puzzle .rb-under #puzzleSec { margin-top: 6px; padding: 8px 10px; }
+body.rb-in-puzzle .rb-menu { position: static; margin-top: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+body.rb-in-puzzle .rb-bar + .rb-menu,
+body.rb-in-puzzle .rb-bar + .rb-err + .rb-menu { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--rb-line); }
+body.rb-in-puzzle .rb-menu h3 { margin: 0 0 5px; font-size: 9pt; color: var(--rb-muted); font-weight: 600; }
+body.rb-in-puzzle .rb-menu h3 strong { color: var(--rb-fg); }
+body.rb-in-puzzle .rb-switches { margin-top: 5px; }
+body.rb-in-puzzle .rb-menu .rb-row { margin-top: 5px !important; font-size: 8.5pt; }
+.rb-pz-turn { font-size: 8pt; font-weight: 600; color: var(--rb-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rb-pz-submitrow { margin-top: 7px; display: flex; }
+.button.rb-pz-submit {
+  width: 100%; min-height: 34px; padding: 6px 14px; border-radius: 5px;
+  font-size: 9.5pt; font-weight: 600; letter-spacing: .01em;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  transition: background .12s ease, border-color .12s ease, box-shadow .12s ease;
+}
+.button.rb-pz-submit.ready,
+body.dark .button.rb-pz-submit.ready {
+  color: #fff;
+  background: linear-gradient(to bottom, #34a853, #1e7e34);
+  border: 1px solid #146328;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, .45);
+  box-shadow: 0 2px 6px rgba(29, 122, 57, .35), inset 0 1px 0 rgba(255, 255, 255, .28);
+  opacity: 1; cursor: pointer;
+}
+.button.rb-pz-submit.ready:hover,
+body.dark .button.rb-pz-submit.ready:hover {
+  background: linear-gradient(to bottom, #3db95e, #238e3c);
+  border-color: #197a32;
+  box-shadow: 0 2px 8px rgba(40, 167, 69, .45), inset 0 1px 0 rgba(255, 255, 255, .34);
+}
+.button.rb-pz-submit.ready:active,
+body.dark .button.rb-pz-submit.ready:active {
+  background: linear-gradient(to bottom, #1e7e34, #2d9647);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .35);
+}
+.button.rb-pz-submit:disabled,
+body.dark .button.rb-pz-submit:disabled {
+  background: var(--rb-panel2);
+  border: 1px dashed var(--rb-line);
+  color: var(--rb-muted);
+  text-shadow: none;
+  box-shadow: none;
+  font-weight: normal;
+  opacity: .85;
+  cursor: default;
+}

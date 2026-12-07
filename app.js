@@ -1816,8 +1816,10 @@ function exitPuzzle() {
 function updateHeaderButtons() {
   const inPuzzle = !!S.puzzle;
   document.body?.classList?.toggle("rb-in-puzzle", inPuzzle);
+  const load = $id("btnLoad");
   const share = $id("btnShare");
   const add = $id("btnAddStudy");
+  if (load) load.hidden = inPuzzle;
   if (share) share.hidden = inPuzzle;
   if (add) add.hidden = inPuzzle;
   const title = $id("rbTitle");
@@ -2418,13 +2420,11 @@ function renderPuzzleBar() {
   const idx = list.findIndex((x) => x.id === pz.id);
   const prev = idx > 0 ? list[idx - 1] : null;
   const next = idx >= 0 && idx < list.length - 1 ? list[idx + 1] : null;
-  const tabs = PUZZLE_MODES.map((m) => {
-    const n = puzzlesInMode(m.id).length;
-    return `<button type="button" class="button ${pz.mode === m.id ? "cur" : ""}" data-bar-mode="${m.id}" ${n ? "" : "disabled"}>${esc(m.short)} (${n})</button>`;
-  }).join("");
+  const nonEmptyModes = PUZZLE_MODES.map((m) => ({ m, n: puzzlesInMode(m.id).length })).filter((x) => x.n > 0);
+  const tabsHTML = nonEmptyModes.length > 1 ? `<span class="rb-pz-bartabs">${nonEmptyModes.map(({ m, n }) => `<button type="button" class="button ${pz.mode === m.id ? "cur" : ""}" data-bar-mode="${m.id}">${esc(m.short)} (${n})</button>`).join("")}</span>` : "";
   const badges = puzzleMetaBadgesHTML(pz);
   bar.hidden = false;
-  bar.innerHTML = `<button type="button" class="button" id="pzPrev" ${prev ? "" : "disabled"} title="Previous puzzle">&lsaquo;</button><span class="rb-pz-pos"><strong>${esc(modeMeta(pz.mode).short)}</strong> ${idx >= 0 ? `${idx + 1} / ${list.length}` : ""}</span>` + badges + `<button type="button" class="button" id="pzNext" ${next ? "" : "disabled"} title="Next puzzle">&rsaquo;</button><span class="rb-pz-bartabs">${tabs}</span><label class="button rb-pz-upload" for="pzFileIn" title="Load another puzzle pack JSON">Load JSON</label><button type="button" class="button" id="pzBack">All puzzles</button>`;
+  bar.innerHTML = `<button type="button" class="button" id="pzPrev" ${prev ? "" : "disabled"} title="Previous puzzle">&lsaquo;</button><span class="rb-pz-pos"><strong>${esc(modeMeta(pz.mode).short)}</strong> ${idx >= 0 ? `${idx + 1} / ${list.length}` : ""}</span>` + badges + `<button type="button" class="button" id="pzNext" ${next ? "" : "disabled"} title="Next puzzle">&rsaquo;</button>` + tabsHTML + `<button type="button" class="button" id="pzBack">All puzzles</button>`;
   if (prev) $id("pzPrev").onclick = () => openPuzzle(prev);
   if (next) $id("pzNext").onclick = () => openPuzzle(next);
   $id("pzBack").onclick = () => {
@@ -3346,6 +3346,23 @@ function pickLabel(pos, si, place, req, pick, gimmick) {
   const p = req.side.pokemon[n - 1];
   return { html: `<span class="rb-picon" style="${icon3(p.details.split(",")[0])}"></span>${kind === "switch" ? "&rarr; " : ""}${esc(nameOf(p.ident))}`, type: "" };
 }
+function puzzleSubmitLabel(pos, si, place, req, s) {
+  if (!s.pick) return req.forceSwitch ? "Pick a switch above" : req.teamPreview ? "Pick a lead above" : "Pick a move or switch above";
+  const [kind, n, target] = s.pick.split(" ");
+  if (kind === "pass") return "Submit: Pass";
+  if (kind === "move") {
+    const act = req.active[place], m = act.moves[n - 1];
+    const as = s.gimmick === "zmove" ? act.canZMove?.[n - 1] : s.gimmick === "dynamax" || act.maxMoves && !act.canDynamax ? act.maxMoves?.maxMoves?.[n - 1] : null;
+    const shown = as && E.Dex.moves.get(as.move);
+    const name = !as ? m.move : shown.exists ? shown.name : as.move;
+    const extra = s.gimmick && !["zmove", "dynamax"].includes(s.gimmick) ? ` + ${GIMMICK_NAMES[s.gimmick]}` : "";
+    const aim = target ? ` \u2192 ${targetName(pos, si, +target)}` : "";
+    return `Submit: ${name}${extra}${aim}`;
+  }
+  const p = req.side.pokemon[n - 1];
+  const mon = p ? nameOf(p.ident) : "?";
+  return kind === "switch" ? `Submit: Switch to ${mon}` : `Submit: Lead ${mon}`;
+}
 function targetName(pos, si, loc) {
   const side = pos.battle.sides[loc > 0 ? 1 - si : si], p = side.active[Math.abs(loc) - 1];
   return p ? p.name : "?";
@@ -3392,16 +3409,21 @@ function renderPicker(pos) {
     });
   }
   const keep = focusKey(el);
-  el.innerHTML = `<div class="rb-bar ${doubles ? "doubles" : ""}"><span class="rb-turn">${turnLabel}</span><div class="rb-slots">${groups2.join("")}</div><button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) && !guard.lockEdit ? "" : "disabled"}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button><button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? "" : "disabled"}><i class="fa fa-play" aria-hidden="true"></i> ${guard.active ? "Submit" : "Play turn"}</button></div>` + (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : "") + menuHTML(pos);
+  const puzzleInline = !!(guard.active && battle && !battle.ended);
+  const menu = menuHTML(pos, { playable, puzzleInline });
+  const barHTML = puzzleInline && menu ? "" : `<div class="rb-bar ${doubles ? "doubles" : ""}"><span class="rb-turn">${turnLabel}</span><div class="rb-slots">${groups2.join("")}</div><button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) && !guard.lockEdit ? "" : "disabled"}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button><button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? "" : "disabled"}><i class="fa fa-play" aria-hidden="true"></i> ${guard.active ? "Submit" : "Play turn"}</button></div>`;
+  el.innerHTML = barHTML + (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : "") + menu;
   restoreFocus(el, keep);
   for (const b of el.querySelectorAll("[data-slot]")) b.onclick = (e) => {
     e.stopPropagation();
     openMenu(pos, +b.dataset.slot, +(b.dataset.place || 0), e.detail === 0);
   };
-  $id("btnPlayTurn").onclick = () => {
+  const playBtn = $id("btnPlayTurn");
+  if (playBtn) playBtn.onclick = () => {
     if (playable) playTurn(pos);
   };
-  $id("btnEdit").onclick = () => {
+  const editBtn = $id("btnEdit");
+  if (editBtn) editBtn.onclick = () => {
     closeMenu();
     openEditor(pos);
   };
@@ -3445,7 +3467,7 @@ function closeMenu() {
   return true;
 }
 var menuSlot = () => S.menu ? { si: +S.menu[1] - 1, place: "abc".indexOf(S.menu[2]) } : null;
-function menuHTML(pos) {
+function menuHTML(pos, { playable = false, puzzleInline = false } = {}) {
   const at2 = menuSlot();
   const guard = puzzleGuard();
   if (at2 && guard.hideOppPicker && at2.si !== S.puzzle.mySide) {
@@ -3468,6 +3490,12 @@ function menuHTML(pos) {
   const trapped = !forced && !req.teamPreview && !!(req.active?.[place]?.trapped || pos.battle.sides[si].active[place]?.trapped);
   const taken = placesOf(pos, si, req).filter((p) => p !== place).map((p) => slot(pos, si, p, req).pick);
   const body = req.teamPreview ? leadButtons(req, s, taken) : S.aim ? targetButtons(pos, si, place, req) : (forced ? "" : moveButtons(pos, si, place, req, active, s, taken)) + switchButtons(req, forced, s, trapped, taken);
+  if (puzzleInline) {
+    const pzQuestion = req.teamPreview ? `Choose ${doublesBattle(pos) ? place ? "the second lead" : "the first lead" : "a lead"}` : reviving ? "Choose a Pok&eacute;mon to revive" : S.aim ? `Choose a target for ${esc(req.active[place].moves[S.aim.n - 1].move)}` : forced ? "Switch in a Pok&eacute;mon" : `What will <strong>${esc(active)}</strong> do?`;
+    const ctaText = puzzleSubmitLabel(pos, si, place, req, s);
+    const cta = `<div class="rb-pz-submitrow"><button type="button" class="button rb-pz-submit ${playable ? "ready" : ""}" id="btnPlayTurn" ${playable ? "" : "disabled"}>${playable ? '<i class="fa fa-check" aria-hidden="true"></i> ' : ""}${esc(ctaText)}</button></div>`;
+    return `<div class="rb-menu" role="dialog" aria-label="${who}'s choice"><h3><span>${pzQuestion}</span><span class="rb-pz-turn">${turnLabelOf(pos)}</span></h3>${body}${cta}</div>`;
+  }
   return `<div class="rb-menu" role="dialog" aria-label="${who}'s choice"><h3><span>${question}</span><button type="button" class="rb-linkbtn" id="btnCloseMenu" aria-label="Close">&times;</button></h3>${body}</div>`;
 }
 function wireMenu(pos) {
@@ -3480,7 +3508,8 @@ function wireMenu(pos) {
     renderPicker(pos);
     renderDice(pos);
   };
-  $id("btnCloseMenu").onclick = () => {
+  const closeBtn = $id("btnCloseMenu");
+  if (closeBtn) closeBtn.onclick = () => {
     closeMenu();
     renderPicker(pos);
   };
@@ -4110,13 +4139,14 @@ function onKey(e) {
     renderNow();
     return;
   }
-  if (e.key === "Enter" && !menu && !e.target.closest("button, a")) {
+  if (e.key === "Enter") {
     const play = $id("btnPlayTurn");
-    if (play && !play.disabled) {
+    const inPickerPick = !!e.target.closest("#pickSec .rb-menu [data-pick].chosen");
+    if (play && !play.disabled && (!menu && !e.target.closest("button, a") || S.puzzle && !S.puzzle.solved && (!e.target.closest("button, a") || inPickerPick))) {
       e.preventDefault();
       play.click();
+      return;
     }
-    return;
   }
   if (!menu) return;
   if (/^[1-9]$/.test(e.key)) {

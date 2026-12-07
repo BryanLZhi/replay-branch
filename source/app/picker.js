@@ -95,6 +95,24 @@ function pickLabel(pos, si, place, req, pick, gimmick) {
   const p = req.side.pokemon[n - 1];
   return {html: `<span class="rb-picon" style="${icon(p.details.split(',')[0])}"></span>${kind === 'switch' ? '&rarr; ' : ''}${esc(nameOf(p.ident))}`, type: ''};
 }
+// Plain-text CTA label for the puzzle-mode Submit button inside .rb-menu.
+function puzzleSubmitLabel(pos, si, place, req, s) {
+  if (!s.pick) return req.forceSwitch ? 'Pick a switch above' : req.teamPreview ? 'Pick a lead above' : 'Pick a move or switch above';
+  const [kind, n, target] = s.pick.split(' ');
+  if (kind === 'pass') return 'Submit: Pass';
+  if (kind === 'move') {
+    const act = req.active[place], m = act.moves[n - 1];
+    const as = s.gimmick === 'zmove' ? act.canZMove?.[n - 1] : s.gimmick === 'dynamax' || (act.maxMoves && !act.canDynamax) ? act.maxMoves?.maxMoves?.[n - 1] : null;
+    const shown = as && E.Dex.moves.get(as.move);
+    const name = !as ? m.move : shown.exists ? shown.name : as.move;
+    const extra = s.gimmick && !['zmove', 'dynamax'].includes(s.gimmick) ? ` + ${GIMMICK_NAMES[s.gimmick]}` : '';
+    const aim = target ? ` \u2192 ${targetName(pos, si, +target)}` : '';
+    return `Submit: ${name}${extra}${aim}`;
+  }
+  const p = req.side.pokemon[n - 1];
+  const mon = p ? nameOf(p.ident) : '?';
+  return kind === 'switch' ? `Submit: Switch to ${mon}` : `Submit: Lead ${mon}`;
+}
 // The Pokemon at a target place (1, 2: the foes'; -1, -2: your own).
 function targetName(pos, si, loc) {
   const side = pos.battle.sides[loc > 0 ? 1 - si : si], p = side.active[Math.abs(loc) - 1];
@@ -147,15 +165,20 @@ export function renderPicker(pos) {
     });
   }
   const keep = focusKey(el);
-  el.innerHTML = `<div class="rb-bar ${doubles ? 'doubles' : ''}"><span class="rb-turn">${turnLabel}</span><div class="rb-slots">${groups.join('')}</div>` +
-    `<button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) && !guard.lockEdit ? '' : 'disabled'}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>` +
-    `<button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? '' : 'disabled'}><i class="fa fa-play" aria-hidden="true"></i> ${guard.active ? 'Submit' : 'Play turn'}</button></div>` +
-    (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : '') + menuHTML(pos);
+  const puzzleInline = !!(guard.active && battle && !battle.ended);
+  const menu = menuHTML(pos, {playable, puzzleInline});
+  const barHTML = puzzleInline && menu ? ''
+    : `<div class="rb-bar ${doubles ? 'doubles' : ''}"><span class="rb-turn">${turnLabel}</span><div class="rb-slots">${groups.join('')}</div>` +
+      `<button type="button" class="button rb-editbtn" id="btnEdit" ${canEdit(pos) && !guard.lockEdit ? '' : 'disabled'}><i class="fa fa-pencil" aria-hidden="true"></i> Edit</button>` +
+      `<button type="button" class="button rb-play" id="btnPlayTurn" ${playable ? '' : 'disabled'}><i class="fa fa-play" aria-hidden="true"></i> ${guard.active ? 'Submit' : 'Play turn'}</button></div>`;
+  el.innerHTML = barHTML + (S.err ? `<p class="rb-err">${esc(S.err)}</p>` : '') + menu;
   restoreFocus(el, keep);
 
   for (const b of el.querySelectorAll('[data-slot]')) b.onclick = e => { e.stopPropagation(); openMenu(pos, +b.dataset.slot, +(b.dataset.place || 0), e.detail === 0); };
-  $id('btnPlayTurn').onclick = () => { if (playable) playTurn(pos); };
-  $id('btnEdit').onclick = () => { closeMenu(); openEditor(pos); };
+  const playBtn = $id('btnPlayTurn');
+  if (playBtn) playBtn.onclick = () => { if (playable) playTurn(pos); };
+  const editBtn = $id('btnEdit');
+  if (editBtn) editBtn.onclick = () => { closeMenu(); openEditor(pos); };
   wireMenu(pos);
 }
 
@@ -205,7 +228,7 @@ export function closeMenu() {
 const menuSlot = () => S.menu ? {si: +S.menu[1] - 1, place: 'abc'.indexOf(S.menu[2])} : null;
 
 // ---------------------------------------------------------------- the move menu (Showdown's "What will X do?")
-function menuHTML(pos) {
+function menuHTML(pos, {playable = false, puzzleInline = false} = {}) {
   const at = menuSlot();
   const guard = puzzleGuard();
   if (at && guard.hideOppPicker && at.si !== S.puzzle.mySide) { setTooltipRequest(null); return ''; }
@@ -226,6 +249,17 @@ function menuHTML(pos) {
   const taken = placesOf(pos, si, req).filter(p => p !== place).map(p => slot(pos, si, p, req).pick);
   const body = req.teamPreview ? leadButtons(req, s, taken) : S.aim ? targetButtons(pos, si, place, req)
     : (forced ? '' : moveButtons(pos, si, place, req, active, s, taken)) + switchButtons(req, forced, s, trapped, taken);
+  if (puzzleInline) {
+    const pzQuestion = req.teamPreview ? `Choose ${doublesBattle(pos) ? (place ? 'the second lead' : 'the first lead') : 'a lead'}`
+      : reviving ? 'Choose a Pok&eacute;mon to revive'
+      : S.aim ? `Choose a target for ${esc(req.active[place].moves[S.aim.n - 1].move)}`
+      : forced ? 'Switch in a Pok&eacute;mon' : `What will <strong>${esc(active)}</strong> do?`;
+    const ctaText = puzzleSubmitLabel(pos, si, place, req, s);
+    const cta = `<div class="rb-pz-submitrow"><button type="button" class="button rb-pz-submit ${playable ? 'ready' : ''}" id="btnPlayTurn" ${playable ? '' : 'disabled'}>` +
+      `${playable ? '<i class="fa fa-check" aria-hidden="true"></i> ' : ''}${esc(ctaText)}</button></div>`;
+    return `<div class="rb-menu" role="dialog" aria-label="${who}'s choice"><h3><span>${pzQuestion}</span>` +
+      `<span class="rb-pz-turn">${turnLabelOf(pos)}</span></h3>${body}${cta}</div>`;
+  }
   return `<div class="rb-menu" role="dialog" aria-label="${who}'s choice"><h3><span>${question}</span>` +
     `<button type="button" class="rb-linkbtn" id="btnCloseMenu" aria-label="Close">&times;</button></h3>${body}</div>`;
 }
@@ -236,7 +270,8 @@ function wireMenu(pos) {
   const {si, place} = menuSlot(), key = S.menu;
   menu.onclick = e => e.stopPropagation();
   const done = () => { if (!puzzleGuard().active) closeMenu(); renderPicker(pos); renderDice(pos); };
-  $id('btnCloseMenu').onclick = () => { closeMenu(); renderPicker(pos); };
+  const closeBtn = $id('btnCloseMenu');
+  if (closeBtn) closeBtn.onclick = () => { closeMenu(); renderPicker(pos); };
   for (const b of menu.querySelectorAll('[data-pick]')) b.onclick = () => {
     const pick = b.dataset.pick, [kind, n] = pick.split(' ');
     S.err = '';
