@@ -749,7 +749,7 @@ export function renderPuzzlePanel(pos = null) {
     ps.viewingRefutation = null;
   }
 
-  const otsHTML = otsStripHTML(pz, ps, pos);
+  const otsHTML = '';
   const pbHTML = playbackBannerHTML(ps, pz);
 
   let statusHTML = '';
