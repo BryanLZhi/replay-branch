@@ -2,7 +2,7 @@
 import {S, $id, clearPicks} from './state.js';
 import {isReplayPos, replayTurn, parentOf, childrenOf, siblings, compute, replayTurnPos, previewPos} from './study.js';
 import {watchOnly} from './replay.js';
-import {isPlaying, showPosition} from './viewer.js';
+import {isPlaying, showPosition, renderOtsDock} from './viewer.js';
 import {pickerOn, renderPicker, closeMenu} from './picker.js';
 import {renderDice} from './dice.js';
 import {renderStudyPanel, renderNote} from './panels.js';
@@ -37,7 +37,7 @@ function renderNow() {
     S.err = e.message || String(e);
     pos = {kind: 'replay', t: isReplayPos(S.cur) ? replayTurn(S.cur) : 0};
   }
-  renderPuzzlePanel(pos); renderPicker(pos); renderDice(pos); renderNote(pos); renderStudyPanel();
+  renderOtsDock(pos); renderPuzzlePanel(pos); renderPicker(pos); renderDice(pos); renderNote(pos); renderStudyPanel();
 }
 
 // Go to a position. animate: play a line's last step instead of jumping to its end; force: show it even if it is current.

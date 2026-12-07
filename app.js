@@ -4054,6 +4054,7 @@ function renderNow() {
     S.err = e.message || String(e);
     pos = { kind: "replay", t: isReplayPos(S.cur) ? replayTurn(S.cur) : 0 };
   }
+  renderOtsDock(pos);
   renderPuzzlePanel(pos);
   renderPicker(pos);
   renderDice(pos);
@@ -4130,24 +4131,97 @@ function setViewpoint(wantSwitched) {
 }
 function attachToEmbed() {
   fixEffectUrls();
+  document.body.classList.add("dark");
   Replays.rewind = () => step("prev");
   Replays.ff = () => step("next");
   Replays.reset = () => go("r0");
+  Replays.muted = true;
+  try { Replays.battle.setMute(true); } catch {}
   const settings = Replays.$(".replay-controls-2");
-  settings.append('<div class="chooser pickerchooser"> <em>Move&nbsp;picker:</em> <div><button value="on">On</button><button value="off">Off</button></div> </div>');
+  settings.find(".soundchooser, .colorchooser").hide();
+  Replays.$(".startsoundchooser").remove();
+  const pickerHtml = '<div class="chooser leftchooser pickerchooser"> <em>Move&nbsp;picker:</em> <div><button value="on">On</button><button value="off">Off</button></div> </div>';
+  const speedChooser = settings.find(".speedchooser");
+  if (speedChooser.length) speedChooser.after(pickerHtml);
+  else settings.prepend(pickerHtml);
   settings.find(".pickerchooser button").on("click", (e) => {
     e.preventDefault();
     e.stopPropagation();
     setPicker(e.currentTarget.value === "on");
   });
+  settings.append('<div class="rb-ots-dock" id="otsDock" hidden></div>');
   showPickerSetting();
-  const dark = document.body.classList.contains("dark");
-  Replays.$(".colorchooser button").each((_, b) => {
-    b.classList.toggle("sel", b.value === "dark" === dark);
-  });
   S.psb = Replays.battle;
   S.psMode = "main";
   listen(S.psb);
+}
+function formatEvs(evs) {
+  if (!evs || typeof evs !== "object") return "";
+  const labels = [["hp", "HP"], ["atk", "Atk"], ["def", "Def"], ["spa", "SpA"], ["spd", "SpD"], ["spe", "Spe"]];
+  return labels.filter(([k]) => evs[k] > 0).map(([k, lbl]) => `${evs[k]} ${lbl}`).join(" / ");
+}
+function renderOtsMon(mon, fainted) {
+  const sp = mon.species || mon.name || "?";
+  const item = mon.item ? ` @ ${mon.item}` : "";
+  const abil = mon.ability ? `<div><span>Ability:</span> ${esc(mon.ability)}</div>` : "";
+  const tera = mon.teraType ? `<div><span>Tera Type:</span> ${esc(mon.teraType)}</div>` : "";
+  const evStr = formatEvs(mon.evs);
+  const spread = (evStr || mon.nature) ? `<div><span>EVs:</span> ${esc(evStr || "\u2014")}${mon.nature ? ` (${esc(mon.nature)})` : ""}</div>` : "";
+  const moves = Array.isArray(mon.moves) && mon.moves.length ? `<div class="rb-ots-moves">${mon.moves.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join("")}</div>` : "";
+  return `<div class="rb-ots-cardmon${fainted ? " fainted" : ""}"><div class="rb-ots-cardhdr"><strong>${esc(sp)}</strong>${esc(item)}</div>${abil}${tera}${spread}${moves}</div>`;
+}
+function renderOtsDock(pos) {
+  const dock = $id("otsDock");
+  if (!dock) return;
+  const hasShowteam = !!S.rep?.lines?.some((l) => l.startsWith("|showteam|"));
+  const ps = S.puzzle;
+  if (!ps && !hasShowteam) {
+    dock.hidden = true;
+    dock.innerHTML = "";
+    delete dock.dataset.key;
+    return;
+  }
+  const sets = S.study?.sets || ps?.puzzle?.sets;
+  if (!sets || !Array.isArray(sets[0]) || !Array.isArray(sets[1])) {
+    dock.hidden = true;
+    dock.innerHTML = "";
+    return;
+  }
+  const ctsHidden = !!(ps && ps.puzzle?.hideFoeSets && !ps.solved);
+  const battle = pos?.battle || null;
+  const sides = ps ? [{ si: ps.mySide, label: "You", hide: false }, { si: ps.foeSide, label: "Opponent", hide: ctsHidden }] : [{ si: 0, label: playerName(0), hide: false }, { si: 1, label: playerName(1), hide: false }];
+  const key = `${S.key || ""}:${ctsHidden ? "cts" : "ots"}`;
+  const openIdx = /* @__PURE__ */ new Set();
+  if (dock.dataset.key === key) {
+    dock.querySelectorAll("details[data-ots-si]").forEach((el) => {
+      if (el.open) openIdx.add(el.dataset.otsSi);
+    });
+  }
+  dock.dataset.key = key;
+  const html = sides.filter((s) => !s.hide && sets[s.si]?.length).map(({ si, label }) => {
+    const faintedNames = /* @__PURE__ */ new Set();
+    if (battle?.sides?.[si]) {
+      for (const p of battle.sides[si].pokemon) {
+        if (p.fainted || !p.hp) {
+          if (p.species?.name) faintedNames.add(p.species.name);
+          if (p.name) faintedNames.add(p.name);
+        }
+      }
+    }
+    const cards = sets[si].map((mon) => renderOtsMon(mon, faintedNames.has(mon.species) || faintedNames.has(mon.name))).join("");
+    const isOpen = openIdx.has(String(si)) ? " open" : "";
+    return `<details class="rb-ots-sheet" data-ots-si="${si}"${isOpen}><summary>Open team sheet for ${esc(label)}</summary><div class="rb-ots-card">${cards}</div></details>`;
+  }).join("");
+  dock.innerHTML = html;
+  dock.hidden = !html;
+  dock.querySelectorAll("details.rb-ots-sheet").forEach((el) => {
+    el.addEventListener("toggle", () => {
+      if (!el.open) return;
+      dock.querySelectorAll("details.rb-ots-sheet").forEach((other) => {
+        if (other !== el) other.open = false;
+      });
+    });
+  });
 }
 function fixEffectUrls() {
   if (!window.BattleEffects || !Dex.fxPrefix) return;
@@ -4302,6 +4376,7 @@ function until(test, ms = 6e4) {
     tick();
   });
 }
+document.body.classList.add("dark");
 S.ready = loadViewer();
 S.ready.catch((e) => {
   console.error(e);

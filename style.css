@@ -485,9 +485,32 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 .rb-pz-sets li { margin: 2px 0; }
 .rb-pz-unlock { margin: 8px 0 0; }
 .rb-pz-locked { margin: 0 0 12px; padding: 6px 8px; border: 1px dashed var(--rb-line); border-radius: 4px; background: var(--rb-panel2); font-size: 8.5pt; }
+/* Always-dark, music-off controls bar with Move picker beside Speed and pinned OTS dock on the right */
+.replay-controls-2 { display: flex !important; flex-wrap: wrap; align-items: flex-start; gap: 6px 10px; min-height: 28px; }
+.replay-controls-2 .chooser { float: none !important; margin: 0 !important; }
+.replay-controls-2 .soundchooser, .replay-controls-2 .colorchooser, .startsoundchooser { display: none !important; }
+.rb-ots-dock { margin-left: auto; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: flex-start; gap: 6px; max-width: 100%; box-sizing: border-box; position: relative; z-index: 45; }
+.rb-ots-sheet { position: relative; max-width: 100%; }
+.rb-ots-sheet > summary { cursor: pointer; list-style: none; padding: 4px 10px; border: 1px solid var(--rb-btnline); border-radius: 4px; background: linear-gradient(var(--rb-btn1), var(--rb-btn2)); color: var(--rb-fg); font-size: 8.5pt; font-weight: 600; white-space: nowrap; user-select: none; }
+.rb-ots-sheet > summary::-webkit-details-marker { display: none; }
+.rb-ots-sheet > summary::before { content: '▸ '; opacity: .8; }
+.rb-ots-sheet[open] > summary::before { content: '▾ '; }
+.rb-ots-sheet[open] > summary { border-color: var(--rb-curline); }
+.rb-ots-card { position: absolute; right: 0; top: calc(100% + 4px); width: min(520px, calc(100vw - 24px)); max-height: 62vh; overflow: auto; padding: 8px; border: 1px solid var(--rb-curline); border-radius: 6px; background: var(--rb-panel); box-shadow: 0 8px 24px #0009; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; z-index: 60; box-sizing: border-box; }
+.rb-ots-cardmon { padding: 6px 7px; border: 1px solid var(--rb-line); border-radius: 4px; background: var(--rb-panel2); font-size: 8pt; line-height: 1.35; color: var(--rb-fg); }
+.rb-ots-cardmon.fainted { opacity: .55; }
+.rb-ots-cardhdr { font-size: 8.5pt; margin-bottom: 2px; border-bottom: 1px solid var(--rb-line); padding-bottom: 2px; }
+.rb-ots-cardmon span { color: var(--rb-muted); }
+.rb-ots-moves { margin-top: 3px; display: flex; flex-wrap: wrap; gap: 2px 6px; }
+.rb-ots-moves span { color: var(--rb-fg); }
+.rb-ots-moves span::before { content: '• '; color: var(--rb-muted); }
 #pickSec { position: relative; z-index: 40; }
 @media (max-width: 700px) {
   #viewer { margin: 4px 0; padding: 6px 0; border-left: 0; border-right: 0; border-radius: 0; }
+  .replay-controls-2 { padding: 0 4px; }
+  .rb-ots-dock { margin-left: 0; width: 100%; justify-content: flex-start; }
+  .rb-ots-sheet { width: 100%; }
+  .rb-ots-card { position: static; width: 100%; max-height: none; margin-top: 4px; grid-template-columns: 1fr; box-shadow: none; }
   .rb-pzbar { gap: 4px; padding: 4px 6px; margin: 0 4px 6px; }
   .rb-pzbar .rb-pz-bartabs button:disabled, .rb-pzbar .rb-pz-upload { display: none; }
   .rb-pzbar #pzBack { margin-left: auto; }

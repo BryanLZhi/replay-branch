@@ -816,18 +816,16 @@ try {
     await page.click('#btnCloseStudyShare');
   }
 
-  // ---------------------------------------------------------------- dark mode, phone width
-  await page.click('.colorchooser button[value=dark]'); await sleep(200);
+  // ---------------------------------------------------------------- dark mode (always on), phone width
   const bg = await page.$eval('#studySec', el => getComputedStyle(el).backgroundColor);
-  check(await page.$eval('body', b => b.classList.contains('dark')) && bg === 'rgb(38, 41, 46)', 'dark mode recolours the panels', bg);
-  await page.click('.colorchooser button[value=light]');
+  check(await page.$eval('body', b => b.classList.contains('dark')) && bg === 'rgb(38, 41, 46)', 'dark mode is always active', bg);
+  check(!await visible('.colorchooser') && !await visible('.soundchooser'), 'Music and Color scheme toggles are removed');
   await page.setViewport({width: 412, height: 900}); await sleep(800);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   check(width <= 412, 'phone width: nothing sticks out sideways', width + 'px');
   // the position editor on a phone, in dark mode (on the sample, which has lines by now)
   await page.goto(url.replace(/[?#].*$/, '') + '?r=' + SAMPLE, {waitUntil: 'domcontentloaded'});
   await page.waitForSelector('#studySec .rb-tok', {timeout: 60000});
-  await page.click('.colorchooser button[value=dark]'); await sleep(200);
   await page.click('#studySec .rb-tok'); await sleep(300); await settled(); await barReady();
   await page.click('#btnEdit');
   await until(() => !document.querySelector('#editor').hidden, null, 10000);
@@ -838,7 +836,6 @@ try {
   check(phoneEditor.page <= 412 && phoneEditor.inner <= 0 && phoneEditor.bg === 'rgb(38, 41, 46)', 'the position editor fits a phone, in dark mode too', JSON.stringify(phoneEditor));
   await page.keyboard.press('Escape'); await sleep(200);
   check(!await visible('#editor'), 'Esc closes the editor');
-  await page.click('.colorchooser button[value=light]');
   await page.setViewport({width: 1280, height: 1000});
 } catch (e) {
   check(false, 'test run', e.stack || e.message);

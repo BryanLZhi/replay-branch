@@ -37,6 +37,7 @@ function until(test, ms = 60000) {
   });
 }
 
+document.body.classList.add('dark');
 S.ready = loadViewer();
 S.ready.catch(e => {
   console.error(e);
