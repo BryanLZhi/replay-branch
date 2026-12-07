@@ -3556,7 +3556,7 @@ function moveButtons(pos, si, place, req, active, s, taken) {
     const disabled = m.disabled || m.pp === 0 || mode === "zmove" && !as;
     const ranges = calcs.map((c, j) => c[i] && { ...c[i], foe: doublesBattle(pos) ? pos.battle.sides[1 - si].active[foes[j]] : null }).filter(Boolean);
     const desc = ranges.map((c) => c.desc).filter(Boolean).join("\n");
-    return `<div class="rb-mvwrap"><button type="button" class="rb-mv has-tooltip t-${esc(type)} ${was} ${pickedHere(s, pick)} ${guessed ? "guess" : ""}" data-pick="${pick}" data-tooltip="move|${i}|${mode}" ${note ? `data-note="${note}"` : ""} ${desc ? `data-calc="${esc(desc)}"` : ""} ${disabled ? "disabled" : ""}><b>${esc(name)}</b><small><span>${esc(type)}</span>${ranges.map((c) => `<span class="rb-dmg">${c.foe ? `<span class="rb-picon mini" style="${icon3(c.foe.species.name)}"></span>` : ""}${esc(c.range)}</span>`).join("")}<span>${m.maxpp ? `${m.pp}/${m.maxpp}` : ""}</span></small></button>` + (guessed ? `<button type="button" class="rb-edit" data-edit="${esc(m.move)}" title="Change this guessed move" aria-label="Change ${esc(m.move)}"><i class="fa fa-pencil" aria-hidden="true"></i></button>` : "") + `</div>`;
+    return `<div class="rb-mvwrap"><button type="button" class="rb-mv has-tooltip t-${esc(type)} ${was} ${pickedHere(s, pick)} ${guessed ? "guess" : ""}" data-pick="${pick}" data-tooltip="move|${i}|${mode}" ${note ? `data-note="${note}"` : ""} ${desc ? `data-calc="${esc(desc)}"` : ""} ${disabled ? "disabled" : ""}><b>${esc(name)}</b>${ranges.length ? `<span class="rb-dmgrow">${ranges.map((c) => `<span class="rb-dmg">${c.foe ? `<span class="rb-picon mini" style="${icon3(c.foe.species.name)}"></span>` : ""}${esc(c.range)}</span>`).join("")}</span>` : ""}<small class="rb-mvmeta"><span class="rb-mvtype">${esc(type)}</span><span class="rb-mvpp">${m.maxpp ? `${m.pp}/${m.maxpp}` : ""}</span></small></button>` + (guessed ? `<button type="button" class="rb-edit" data-edit="${esc(m.move)}" title="Change this guessed move" aria-label="Change ${esc(m.move)}"><i class="fa fa-pencil" aria-hidden="true"></i></button>` : "") + `</div>`;
   });
   const othersUse = placesOf(pos, si, req).filter((p) => p !== place).map((p) => family2(S.gimmick[keyOf(si, p)] ?? slot(pos, si, p, req).gimmick)).filter(Boolean);
   const boxes = gimmicks(act, othersUse).map(([value, label2]) => `<label><input type="checkbox" data-gimmick="${value}" ${s.gimmick === value ? "checked" : ""}> ${label2}</label>` + (value === "terastallize" ? " " + typeTag2(act.canTerastallize) : "")).join(" ");
@@ -4166,15 +4166,37 @@ function formatEvs(evs) {
   const labels = [["hp", "HP"], ["atk", "Atk"], ["def", "Def"], ["spa", "SpA"], ["spd", "SpD"], ["spe", "Spe"]];
   return labels.filter(([k]) => evs[k] > 0).map(([k, lbl]) => `${evs[k]} ${lbl}`).join(" / ");
 }
-function renderOtsMon(mon, fainted) {
+const otsIcon = (species) => {
+  try {
+    return Dex.getPokemonIcon(species);
+  } catch {
+    return "";
+  }
+};
+const otsMoveType = (moveName) => {
+  try {
+    const m = E?.Dex?.moves?.get?.(moveName);
+    return m && m.exists && m.type ? m.type : "Normal";
+  } catch {
+    return "Normal";
+  }
+};
+function renderOtsMon(mon, { fainted = false, active = false } = {}) {
   const sp = mon.species || mon.name || "?";
-  const item = mon.item ? ` @ ${mon.item}` : "";
-  const abil = mon.ability ? `<div><span>Ability:</span> ${esc(mon.ability)}</div>` : "";
-  const tera = mon.teraType ? `<div><span>Tera Type:</span> ${esc(mon.teraType)}</div>` : "";
+  const itemHtml = mon.item ? `<span class="rb-ots-carditem">@ ${esc(mon.item)}</span>` : `<span class="rb-ots-carditem none">No item</span>`;
+  const stateBadge = active ? `<span class="rb-ots-state active">Active</span>` : fainted ? `<span class="rb-ots-state fnt">FNT</span>` : "";
+  const abilHtml = mon.ability ? `<span class="rb-ots-meta-ab"><em>Ability:</em> ${esc(mon.ability)}</span>` : "";
+  const teraHtml = mon.teraType ? `<span class="rb-type t-${esc(mon.teraType)}">Tera ${esc(mon.teraType)}</span>` : "";
   const evStr = formatEvs(mon.evs);
-  const spread = (evStr || mon.nature) ? `<div><span>EVs:</span> ${esc(evStr || "\u2014")}${mon.nature ? ` (${esc(mon.nature)})` : ""}</div>` : "";
-  const moves = Array.isArray(mon.moves) && mon.moves.length ? `<div class="rb-ots-moves">${mon.moves.filter(Boolean).map((m) => `<span>${esc(m)}</span>`).join("")}</div>` : "";
-  return `<div class="rb-ots-cardmon${fainted ? " fainted" : ""}"><div class="rb-ots-cardhdr"><strong>${esc(sp)}</strong>${esc(item)}</div>${abil}${tera}${spread}${moves}</div>`;
+  const spreadParts = [];
+  if (evStr) spreadParts.push(esc(evStr));
+  if (mon.nature) spreadParts.push(`<strong>${esc(mon.nature)}</strong>`);
+  const spread = spreadParts.length ? `<div class="rb-ots-spread">${spreadParts.join(" &middot; ")}</div>` : "";
+  const moves = Array.isArray(mon.moves) && mon.moves.length ? `<div class="rb-ots-moves">${mon.moves.filter(Boolean).map((m) => {
+    const t = otsMoveType(m);
+    return `<span class="rb-ots-mv t-${esc(t)}">${esc(m)}</span>`;
+  }).join("")}</div>` : "";
+  return `<div class="rb-ots-cardmon${active ? " active" : ""}${fainted ? " fainted" : ""}"><div class="rb-ots-cardhdr"><span class="rb-picon rb-ots-picon" style="${otsIcon(sp)}"></span><div class="rb-ots-title"><strong>${esc(sp)}</strong> ${itemHtml}</div>${stateBadge}</div><div class="rb-ots-meta">${abilHtml}${teraHtml}</div>${spread}${moves}</div>`;
 }
 function renderOtsDock(pos) {
   const dock = $id("otsDock");
@@ -4206,6 +4228,7 @@ function renderOtsDock(pos) {
   dock.dataset.key = key;
   const html = sides.filter((s) => !s.hide && sets[s.si]?.length).map(({ si, label }) => {
     const faintedNames = /* @__PURE__ */ new Set();
+    const activeNames = /* @__PURE__ */ new Set();
     if (battle?.sides?.[si]) {
       for (const p of battle.sides[si].pokemon) {
         if (p.fainted || !p.hp) {
@@ -4213,8 +4236,19 @@ function renderOtsDock(pos) {
           if (p.name) faintedNames.add(p.name);
         }
       }
+      for (const a of battle.sides[si].active || []) {
+        if (a && !a.fainted && a.hp) {
+          if (a.species?.name) activeNames.add(a.species.name);
+          if (a.name) activeNames.add(a.name);
+        }
+      }
     }
-    const cards = sets[si].map((mon) => renderOtsMon(mon, faintedNames.has(mon.species) || faintedNames.has(mon.name))).join("");
+    const ordered = sets[si].map((mon, idx) => {
+      const active = activeNames.has(mon.species) || activeNames.has(mon.name);
+      const fainted = faintedNames.has(mon.species) || faintedNames.has(mon.name);
+      return { mon, idx, active, fainted, rank: active ? 0 : fainted ? 2 : 1 };
+    }).sort((a, b) => a.rank - b.rank || a.idx - b.idx);
+    const cards = ordered.map(({ mon, active, fainted }) => renderOtsMon(mon, { active, fainted })).join("");
     const isOpen = openIdx.has(String(si)) ? " open" : "";
     return `<details class="rb-ots-sheet" data-ots-si="${si}"${isOpen}><summary>Open team sheet for ${esc(label)}</summary><div class="rb-ots-card">${cards}</div></details>`;
   }).join("");

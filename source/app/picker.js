@@ -309,8 +309,9 @@ function moveButtons(pos, si, place, req, active, s, taken) {
     const desc = ranges.map(c => c.desc).filter(Boolean).join('\n');
     return `<div class="rb-mvwrap"><button type="button" class="rb-mv has-tooltip t-${esc(type)} ${was} ${pickedHere(s, pick)} ${guessed ? 'guess' : ''}" data-pick="${pick}" ` +
       `data-tooltip="move|${i}|${mode}" ${note ? `data-note="${note}"` : ''} ${desc ? `data-calc="${esc(desc)}"` : ''} ${disabled ? 'disabled' : ''}>` +
-      `<b>${esc(name)}</b><small><span>${esc(type)}</span>${ranges.map(c => `<span class="rb-dmg">${c.foe ? `<span class="rb-picon mini" style="${icon(c.foe.species.name)}"></span>` : ''}${esc(c.range)}</span>`).join('')}` +
-      `<span>${m.maxpp ? `${m.pp}/${m.maxpp}` : ''}</span></small></button>` +
+      `<b>${esc(name)}</b>` +
+      (ranges.length ? `<span class="rb-dmgrow">${ranges.map(c => `<span class="rb-dmg">${c.foe ? `<span class="rb-picon mini" style="${icon(c.foe.species.name)}"></span>` : ''}${esc(c.range)}</span>`).join('')}</span>` : '') +
+      `<small class="rb-mvmeta"><span class="rb-mvtype">${esc(type)}</span><span class="rb-mvpp">${m.maxpp ? `${m.pp}/${m.maxpp}` : ''}</span></small></button>` +
       (guessed ? `<button type="button" class="rb-edit" data-edit="${esc(m.move)}" title="Change this guessed move" aria-label="Change ${esc(m.move)}"><i class="fa fa-pencil" aria-hidden="true"></i></button>` : '') + `</div>`;
   });
   const othersUse = placesOf(pos, si, req).filter(p => p !== place).map(p => family(S.gimmick[keyOf(si, p)] ?? slot(pos, si, p, req).gimmick)).filter(Boolean);
