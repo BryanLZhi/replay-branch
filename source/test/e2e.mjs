@@ -23,7 +23,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 let failures = 0;
 function check(ok, what, detail = '') {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? ' - ' + detail : ''}`);
-  if (!ok) failures++;
+  if (!ok) {
+    failures++;
+    if (process.env.GITHUB_ACTIONS) console.log(`::error::${what}${detail ? ' - ' + String(detail).replace(/\r?\n/g, ' | ').slice(0, 400) : ''}`);
+  }
 }
 
 function serve(dir) {
