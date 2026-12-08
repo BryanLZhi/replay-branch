@@ -251,7 +251,7 @@ export function showPosition(animate) {
       const path = pathTo(S.cur);
       const last = compute(S.cur).lines;
       const parent = path.length > 1 ? path[path.length - 2] : null;
-      if (animate && parent && S.psMode === 'line:' + parent && S.psb) {
+      if (animate && parent && S.psMode === 'line:' + parent && S.psb && S.psb.atQueueEnd) {
         S.psMode = 'line:' + S.cur;
         for (const l of last) S.psb.add(l);
         if (S.psb.paused) S.psb.play();
