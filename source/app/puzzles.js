@@ -128,10 +128,20 @@ function tierClass(tier) {
   return 't-other';
 }
 
-// Render tier + Tournament/Elo metadata badges (never raw Easy/Medium/Hard/Master difficulty badges).
+function diffClass(diff) {
+  const d = String(diff || '').trim().toLowerCase();
+  if (d === 'hard' || d === 'master') return 'd-hard';
+  if (d === 'easy') return 'd-easy';
+  return 'd-med';
+}
+
+// Render Hard/Easy testing badge + meaningful tier + Tournament/Elo metadata badges.
 function puzzleMetaBadgesHTML(pz) {
   const out = [];
-  if (pz.tier) {
+  if (pz.difficulty) {
+    out.push(`<span class="rb-pz-badge diff ${diffClass(pz.difficulty)}">${esc(pz.difficulty)}</span>`);
+  }
+  if (pz.tier && String(pz.tier).trim().toLowerCase() !== 'v3') {
     out.push(`<span class="rb-pz-badge tier ${tierClass(pz.tier)}">${esc(pz.tier)}</span>`);
   }
   if (pz.isTournament) {

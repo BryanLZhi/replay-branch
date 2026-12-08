@@ -504,6 +504,9 @@ body.dark .rb-pop { background: #2a2f36; border-color: #555; }
 .rb-pz-list { max-height: 280px; overflow-y: auto; }
 .rb-pz-tags { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; flex: none; justify-content: flex-end; }
 .rb-pz-badge, .rb-pz-st, .rb-pz-tag { display: inline-block; font-size: 7.5pt; line-height: 15px; padding: 0 5px; border-radius: 3px; border: 1px solid var(--rb-line); background: var(--rb-panel2); color: var(--rb-fg); white-space: nowrap; }
+.rb-pz-badge.diff.d-hard { border-color: var(--rb-bad); color: var(--rb-bad); background: var(--rb-panel); font-weight: bold; }
+.rb-pz-badge.diff.d-easy { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); font-weight: bold; }
+.rb-pz-badge.diff.d-med { border-color: var(--rb-selline); background: var(--rb-sel); color: var(--rb-fg); font-weight: bold; }
 .rb-pz-badge.tier.t-clean, .rb-pz-st.ok, .rb-pz-tag.best { border-color: var(--rb-branch); background: var(--rb-branchbg); color: var(--rb-branch); }
 .rb-pz-badge.tier.t-lock { border-color: var(--rb-curline); background: var(--rb-cur); color: var(--rb-fg); }
 .rb-pz-badge.tier.t-save, .rb-pz-st.rev { border-color: var(--rb-selline); background: var(--rb-sel); color: var(--rb-fg); }
