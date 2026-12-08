@@ -440,7 +440,7 @@ function scheduleNextPlaybackStep(ps) {
       playbackTimer = setTimeout(poll, 220);
       return;
     }
-    // Brief beat between turns so the user can read the updated HP/Speed strip before the next step animates.
+    // Brief beat between turns so the updated HP/Speed strip registers smoothly before the next turn animates.
     playbackTimer = setTimeout(() => {
       playbackTimer = null;
       if (S.puzzle !== ps || !ps.playback?.playing) return;
@@ -451,9 +451,9 @@ function scheduleNextPlaybackStep(ps) {
       go(nextStep.id, {animate: true});
       if (pb.idx < pb.steps.length - 1) scheduleNextPlaybackStep(ps);
       else { pb.playing = false; renderPuzzlePanel(); }
-    }, 650);
+    }, 200);
   };
-  playbackTimer = setTimeout(poll, 350);
+  playbackTimer = setTimeout(poll, 200);
 }
 
 function playStepsIntoTree(steps, {label = 'Line', followUpStartIdx = -1, isRefutation = false} = {}) {

@@ -188,12 +188,29 @@ export function showPickerSetting() {
 // A Battle keeps a single listener, so ours also forwards to the embed's controls.
 function listen(battle) { battle.subscribe(state => { Replays.update(state); onBattleEvent(state); }); }
 
+let lockedBackdropKey = null;
+let lockedBackdropBg = '';
+
+function captureBackdrop() {
+  if (lockedBackdropKey === S.key && lockedBackdropBg) return;
+  const bg = Replays.$('.battle .backdrop').css('background-image') || '';
+  if (bg && bg !== 'none') { lockedBackdropKey = S.key; lockedBackdropBg = bg; }
+}
+
+function applyBackdrop(b) {
+  if (lockedBackdropKey !== S.key || !lockedBackdropBg) { captureBackdrop(); return; }
+  Replays.$('.battle .backdrop').css('background-image', lockedBackdropBg);
+  if (b?.scene?.$bg) b.scene.$bg.css('background-image', lockedBackdropBg);
+}
+
 function newBattle(lines) {
   const old = Replays.battle;
   const switched = old && old.viewpointSwitched;
+  captureBackdrop();
   try { old.destroy(); } catch {}
   Replays.$('.battle').empty(); Replays.$('.battle-log').empty();
   const b = new Battle({id: S.key, $frame: Replays.$('.battle'), $logFrame: Replays.$('.battle-log'), log: lines, isReplay: true, paused: true, autoresize: true});
+  applyBackdrop(b);
   const speed = Replays.$('.speedchooser button.sel').val() || 'normal';
   b.messageShownTime = DELAY[speed]; b.messageFadeTime = FADE[speed];
   b.scene.updateAcceleration();
@@ -229,16 +246,25 @@ export function showPosition(animate) {
       if (S.psMode !== 'main') { newBattle(S.rep.lines); S.psMode = 'main'; }
       const t = replayTurn(S.cur);
       if (t === 0) S.psb.reset(); else { S.psb.seekTurn(t > S.rep.lastTurn ? Infinity : t); S.psb.pause(); }
+      applyBackdrop(S.psb);
     } else {
       const path = pathTo(S.cur);
-      const from = replayTurn(S.study.nodes[path[0]].parent);
-      const replayPart = S.rep.lines.slice(0, from === 0 ? startIndex() : S.rep.turnIdx[from] + 1);
-      const earlier = path.slice(0, -1).flatMap(id => compute(id).lines);
       const last = compute(S.cur).lines;
-      S.psMode = 'line:' + S.cur;
-      newBattle(animate ? replayPart.concat(earlier) : replayPart.concat(earlier, last));
-      S.psb.seekTurn(Infinity);
-      if (animate) { for (const l of last) S.psb.add(l); S.psb.play(); }
+      const parent = path.length > 1 ? path[path.length - 2] : null;
+      if (animate && parent && S.psMode === 'line:' + parent && S.psb) {
+        S.psMode = 'line:' + S.cur;
+        for (const l of last) S.psb.add(l);
+        if (S.psb.paused) S.psb.play();
+      } else {
+        const from = replayTurn(S.study.nodes[path[0]].parent);
+        const replayPart = S.rep.lines.slice(0, from === 0 ? startIndex() : S.rep.turnIdx[from] + 1);
+        const earlier = path.slice(0, -1).flatMap(id => compute(id).lines);
+        S.psMode = 'line:' + S.cur;
+        newBattle(animate ? replayPart.concat(earlier) : replayPart.concat(earlier, last));
+        S.psb.seekTurn(Infinity);
+        applyBackdrop(S.psb);
+        if (animate) { for (const l of last) S.psb.add(l); S.psb.play(); }
+      }
     }
   } finally { S.seeking = false; }
   showTitle();
